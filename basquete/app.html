@@ -244,6 +244,8 @@ const Store = {
       ["t50","drible1","drible2","drible3"].forEach((k,i)=>{ const m = MODELOS[k](); m.criadoEm = Date.now()+i; this.treinos[k] = m; });
       prefs.semeado = true; savePrefs(); this.writeLocal();
     }
+    const d1 = this.treinos.drible1;   // atualiza o Drible 1 antigo para a versão nova
+    if (d1 && (d1.movimentos||[]).includes("Explosão")){ const m = MODELOS.drible1(); m.criadoEm = d1.criadoEm; this.treinos.drible1 = m; this.writeLocal(); }
     this.ready = {treinos:true, sessoes:true};
     setSync("Salvo neste aparelho"); render();
   },
