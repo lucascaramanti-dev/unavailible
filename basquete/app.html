@@ -112,6 +112,9 @@ table.t td.r,table.t th.r{text-align:right}
 .tut-cards::-webkit-scrollbar{display:none}
 .tut-card{flex:0 0 100%;scroll-snap-align:center;display:flex;flex-direction:column;gap:12px;min-width:0;max-width:560px;margin:0 auto;overflow-y:auto;max-height:100%;padding-bottom:8px}
 .tut-fig{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px;display:flex;justify-content:center}
+.tut-video{width:100%;max-width:480px;max-height:34vh;aspect-ratio:480/378;object-fit:cover;border-radius:12px;display:block;background:var(--sunken)}
+.tut-video.espelho{transform:scaleX(-1)}
+.tut-fig:has(.tut-video){padding:0;overflow:hidden;background:var(--sunken)}
 .tut-fig svg{width:100%;max-width:440px;height:auto;max-height:30vh;display:block}
 .tut-card h2{font-family:var(--display);font-size:34px;line-height:1;margin:0;text-transform:uppercase}
 .tut-meta{display:flex;gap:8px;flex-wrap:wrap}
@@ -1265,6 +1268,28 @@ function figuraDrible(nome){
   return g;
 }
 
+/* vídeos curtos (cortados do vídeo do treino) para os exercícios do Drible 1 */
+function clipeDe(nome){
+  const n = String(nome).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
+  const c = (arq, espelho) => ({src:"clipes/"+arq, espelho:!!espelho});
+  if (/(in and out|in.out).*cross/.test(n)) return c("inout-crossover.mp4");
+  if (/costas/.test(n)) return c("costas.mp4");
+  if (/tesoura/.test(n)) return /descans|em pe/.test(n) ? c("tesoura-descanso.mp4") : c("tesoura.mp4");
+  if (/cross/.test(n) && /abert/.test(n)) return c("crossover-aberto.mp4");
+  if (/cross/.test(n) && /curt/.test(n)) return c("crossover-curto.mp4");
+  if (n === "mao direita") return c("drible.mp4");
+  if (n === "mao esquerda") return c("drible.mp4", true);
+  return null;
+}
+function figuraClipe(nome){
+  const k = clipeDe(nome); if (!k) return null;
+  const v = h("video",{src:k.src, autoplay:true, muted:true, loop:true, playsinline:true, "webkit-playsinline":true, preload:"auto",
+    "aria-label":"Vídeo do exercício "+nome, class:"tut-video"+(k.espelho?" espelho":"")});
+  v.muted = true;
+  const fig = figuraDrible(nome);
+  v.addEventListener("error", ()=>{ v.replaceWith(fig); });
+  return v;
+}
 function cardsTutorial(t){
   const cards = [];
   if (t.tipo === "arremessos"){
@@ -1285,7 +1310,7 @@ function cardsTutorial(t){
   } else {
     (t.movimentos||[]).forEach((m,i)=>{
       const {t:tp} = tipoDrible(m), seg = +(t.alvos||{})[m] || 0;
-      cards.push({fig: figuraDrible(m), titulo:m, meta:[`${i+1} de ${t.movimentos.length}`].concat(seg ? [fmtSeg(seg)] : [], /descans/i.test(m) ? ["Descanso"] : []),
+      cards.push({fig: figuraClipe(m) || figuraDrible(m), titulo:m, meta:[`${i+1} de ${t.movimentos.length}`].concat(seg ? [fmtSeg(seg)] : [], /descans/i.test(m) ? ["Descanso"] : []),
         passos: COMO[tp] || COMO.joelho, dica:(t.dicas||{})[m] || ""});
     });
   }
