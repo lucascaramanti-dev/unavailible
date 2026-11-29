@@ -107,6 +107,43 @@ table.t td.r,table.t th.r{text-align:right}
 .x{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:18px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;z-index:9;max-width:calc(100% - 32px)}
 .banner{font-size:13px;padding:10px 12px;border-radius:10px;background:var(--accent-soft);color:var(--ink)}
+/* treino guiado em tela cheia */
+.guia{position:fixed;inset:0;z-index:30;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;gap:14px;overflow-y:auto;
+  padding-top:calc(14px + env(safe-area-inset-top,0px));padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.guia.prep{background:var(--accent);color:var(--on-accent)}
+.guia.prep .g-dica,.guia.prep .g-prox,.guia.prep .g-top{color:inherit;opacity:.9}
+.guia.prep .g-prog{background:rgba(0,0,0,.15)} .guia.prep .g-prog i{background:var(--on-accent)}
+.g-top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600;font-size:15px;color:var(--muted)}
+.g-prog{height:6px;border-radius:9px;background:var(--sunken);overflow:hidden;flex:none}
+.g-prog i{display:block;height:100%;background:var(--accent);width:0}
+.g-nome{font-family:var(--display);font-weight:700;text-transform:uppercase;font-size:clamp(40px,12.5vw,120px);line-height:.95;text-wrap:balance;overflow-wrap:anywhere;margin:0}
+.g-dica{font-size:clamp(17px,4.8vw,28px);line-height:1.3;color:var(--muted);margin:0;text-wrap:pretty}
+.g-tempo{font-family:var(--display);font-weight:700;font-size:clamp(120px,42vw,360px);line-height:.85;text-align:center;font-variant-numeric:tabular-nums;margin:auto 0}
+.g-tempo.fim3{color:var(--accent)}
+.guia.prep .g-tempo.fim3{color:inherit}
+.g-val{font-family:var(--display);font-weight:700;font-size:clamp(90px,30vw,280px);line-height:.85;text-align:center;font-variant-numeric:tabular-nums;margin:auto 0}
+.g-val small{font-size:.4em;color:var(--muted)}
+.g-prox{font-size:17px;color:var(--muted);text-align:center;margin:0}
+.g-ctrl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;flex:none}
+.g-ctrl .btn{padding:16px 6px;font-size:16px}
+.guia.prep .g-ctrl .btn{background:rgba(0,0,0,.14);color:inherit}
+.g-nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:8px;flex:none}
+.g-nums button{height:54px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-family:var(--display);font-size:26px;font-weight:700;color:var(--ink)}
+.g-mic{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;padding:5px 11px;border-radius:99px;background:var(--sunken);color:var(--ink)}
+.g-mic i{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.g-mic.on i{background:var(--good)}
+.g-ouvi{font-size:15px;color:var(--muted);text-align:center;min-height:1.4em;margin:0;overflow-wrap:anywhere}
+.g-fim{display:flex;flex-direction:column;gap:14px;max-width:560px;width:100%;margin:0 auto}
+.g-fim .big{font-family:var(--display);font-weight:700;font-size:72px;line-height:.9}
+.guiado{display:flex;flex-direction:column;gap:10px}
+.guiado .btn{font-size:17px;padding:15px 16px}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)}
+.dica-in{grid-column:1 / -1;font-size:13px}
+.edit-ex{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.edit-ex:first-of-type{border-top:0}
+@media (prefers-reduced-motion: no-preference){.g-mic.on i{animation:pulso 1.2s infinite}}
+@keyframes pulso{50%{opacity:.25}}
 @media (prefers-reduced-motion: no-preference){.dot,.chip,.btn{transition:background .12s,border-color .12s,transform .08s}.dot:active,.btn:active{transform:scale(.94)}}
 </style>
 
@@ -173,6 +210,10 @@ const Store = {
   useLocal(){
     this.mode = "local"; const d = this.readLocal();
     this.treinos = d.treinos || {}; this.sessoes = d.sessoes || {};
+    if (!Object.keys(this.treinos).length && !prefs.semeado){
+      ["t50","drible1","drible2","drible3"].forEach((k,i)=>{ const m = MODELOS[k](); m.criadoEm = Date.now()+i; this.treinos[k] = m; });
+      prefs.semeado = true; savePrefs(); this.writeLocal();
+    }
     this.ready = {treinos:true, sessoes:true};
     setSync("Salvo neste aparelho"); render();
   },
@@ -283,6 +324,11 @@ function renderRegistrar(v){
 
 function renderRegArr(v,t){
   const posicoes = t.posicoes || [];
+  if (!UI.editId && posicoes.length) v.append(h("div",{class:"card guiado"},
+    h("button",{class:"btn primary",onclick:()=>abrirGuia50(t)},"▶ Treino guiado por voz"),
+    h("p",{class:"small muted",style:"margin:0"}, podeOuvir
+      ? "Mostra uma posição por vez. Depois de arremessar, diga “fiz 3 de 10” e o app anota e passa para a próxima."
+      : "Mostra uma posição por vez, em letras grandes. Aqui você toca no número de acertos. Para falar em vez de tocar, use o app instalado (veja abaixo).")));
   const tot = totalTentativas(t);
   const acertos = posicoes.reduce((n,p)=>n+(UI.regValores[p.id]||0),0);
   const meta = +t.meta || 0;
@@ -342,15 +388,8 @@ function renderRegRep(v,t){
 }
 
 /* cronômetro do treino por tempo */
-let tick = null, wake = null, audio = null;
-function beep(){
-  try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(audio.destination);
-    o.start(); o.stop(audio.currentTime + 0.25);
-  } catch(e){}
-}
+let tick = null, wake = null;
+function beep(){ som(880, 0.25); }
 function tempoAtual(){ const tm = UI.timer; return tm ? tm.base + (Date.now()-tm.inicio)/1000 : 0; }
 function pararTimer(){
   const tm = UI.timer; if (!tm) return;
@@ -360,7 +399,7 @@ function pararTimer(){
 }
 function iniciarTimer(m, alvo){
   pararTimer();
-  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume && audio.resume(); } catch(e){}
+  som(440, 0.01);
   UI.timer = {m, alvo, inicio: Date.now(), base: +UI.regValores[m] || 0, avisou: (+UI.regValores[m]||0) >= alvo};
   try { navigator.wakeLock && navigator.wakeLock.request("screen").then(w=>{ wake = w; }, ()=>{}); } catch(e){}
   tick = setInterval(()=>{
@@ -373,6 +412,14 @@ function iniciarTimer(m, alvo){
 
 function renderRegTempo(v,t){
   const movs = t.movimentos || [];
+  if (!UI.editId && movs.length){
+    const dur = movs.reduce((a,m)=>a+(+(t.alvos||{})[m]||30),0);
+    v.append(h("div",{class:"card guiado"},
+      h("button",{class:"btn primary",onclick:()=>abrirGuiaTempo(t)},`▶ Iniciar treino guiado · ${fmtSeg(dur)}`),
+      h("p",{class:"small muted",style:"margin:0"},`${movs.length} exercícios. Cronômetro gigante, troca sozinho de exercício e fala o nome e a dica em voz alta. Não precisa tocar no celular.`),
+      /^https:\/\//.test(t.video||"") ? h("a",{class:"btn ghost",href:t.video,target:"_blank",rel:"noopener"},"Ver o vídeo no YouTube") : null));
+    v.append(h("h3",{style:"margin-top:4px"},"Ou anote à mão"));
+  }
   const alvos = t.alvos || {};
   const extras = Object.keys(UI.regValores).filter(m=>!movs.includes(m));
   const todos = movs.concat(extras);
@@ -577,11 +624,53 @@ function tabelaMovimentos(ss, tempo){
 }
 
 /* ----- Treinos ----- */
+/* Os 3 treinos de drible de 5 minutos (dicas tiradas das falas dos vídeos) */
+const DRIBLES = [
+  {nome:"Drible 1", desc:"Mão direita, esquerda, explosão, crossover, tesoura e por trás das costas",
+   video:"https://youtu.be/94RuZbZvxOE?t=110", ex:[
+    ["Mão direita",30,"Drible forte com a mão direita. Quanto mais forte você for, mais vai melhorar o drible."],
+    ["Mão esquerda",30,"Trocou de mão. Mão esquerda, mesma coisa. Mantenha a melhor postura."],
+    ["Explosão",30,"Drible de explosão, bem curtinho. A postura vai pra frente."],
+    ["Crossover",30,"Crossover no meio, de direita pra esquerda. Bora, deixa queimar!"],
+    ["Tesoura em pé",20,"Só pra relaxar. Tesoura em pé, sempre por baixo da perna. Respira fundo e recupera."],
+    ["Tesoura",35,"Agora a tesoura pra valer. Pegada firme e continua ligado."],
+    ["Por trás das costas",60,"Um minuto por trás das costas. Boa pegada faz muita diferença pra quem é armador: protege a bola do defensor."],
+    ["Crossover final",60,"Pra fechar, crossover. Não precisa ser muito aberto. Postura boa, mesmo cansado. Bora, bora!"]]},
+  {nome:"Drible 2", desc:"Touch: curtinho, altura do joelho, drible alto, barreira e combinado",
+   video:"https://youtu.be/sYSq_p6PkiU?t=153", ex:[
+    ["Curtinho direita",30,"Drible curtinho com a mão direita, na pontinha do dedo. Mantenha a postura e olhe pra cima."],
+    ["Curtinho esquerda",30,"Troca de mão. Curtinho, na ponta dos dedos. Continua mantendo a postura."],
+    ["Joelho direita",30,"Agora na altura do joelho. Mantenha a postura, um pouco mais pra frente."],
+    ["Joelho esquerda",30,"Troca de mão, altura do joelho. Força, força, força!"],
+    ["Drible alto",30,"Levanta e recupera. Drible alto, com a mão sempre em cima da bola."],
+    ["Barreira direita",30,"De um lado pro outro, fingindo que tem uma barreira. Drible por cima dela."],
+    ["Barreira esquerda",30,"Muda pra esquerda. Pegada! Se perder a bola, pega e continua."],
+    ["Combinado direita",30,"Pra finalizar, o combinado. Movimenta mais o seu corpo: o corpo vai junto."],
+    ["Combinado esquerda",30,"Troca de mão, mesma coisa. Focado, bola pra frente."]]},
+  {nome:"Drible 3", desc:"In and out: círculo, V frontal, V lateral, finta de perna e combo",
+   video:"https://youtu.be/Ujk2cMG1yfk?t=187", ex:[
+    ["Círculo direita",30,"Drible em círculos com a mão direita. Postura boa, joelho flexionado."],
+    ["Círculo esquerda",30,"Trocou. Mão esquerda, com a mesma qualidade da mão direita."],
+    ["V frontal direita",30,"Agora o V na frente do corpo. A mão vai junto com a bola."],
+    ["V frontal esquerda",30,"Com a esquerda, mesma qualidade. Peito pra fora, postura boa."],
+    ["V lateral direita",30,"Agora pra frente e pra trás, do lado do corpo. Concentra."],
+    ["V lateral esquerda",30,"Troca de mão. Frente, trás. Olha pra frente, não olha pra bola."],
+    ["In and out perna direita",30,"In and out com finta de perna. A perna oposta mexe junto com a bola."],
+    ["In and out perna esquerda",30,"Troca de perna e de mão. Mesma coordenação."],
+    ["Combo direita",30,"Pra fechar, o combo: V na frente e V do lado. Frente, lado!"],
+    ["Combo esquerda",30,"Troca de mão. Tá queimando, mas tem que ser forte. Bora!"]]}
+];
+function modeloDrible(k){
+  const d = DRIBLES[k], alvos = {}, dicas = {};
+  d.ex.forEach(([n,s,dc])=>{ alvos[n]=s; dicas[n]=dc; });
+  return {nome:d.nome, tipo:"tempo", meta:d.ex.reduce((a,x)=>a+x[1],0), posicoes:[], movimentos:d.ex.map(x=>x[0]), alvos, dicas, video:d.video};
+}
 const MODELOS = {
   t50: () => ({nome:"Treino 50", tipo:"arremessos", meta:25, posicoes:[
     "Perto canto","Perto 45°","Perto linha","Longe canto","Longe 45°","Longe linha"].map(n=>({id:uid(), nome:n, tentativas:/linha/.test(n)?5:10})), movimentos:[]}),
   bola: () => ({nome:"Controle de bola", tipo:"tempo", meta:300, posicoes:[], movimentos:["Drible dentro e fora","Crossover","Entre as pernas","Pelas costas"], alvos:{"Drible dentro e fora":60,"Crossover":60,"Entre as pernas":60,"Pelas costas":60}}),
-  vazio: () => ({nome:"", tipo:"arremessos", meta:0, posicoes:[{id:uid(), nome:"", tentativas:10}], movimentos:[""]})
+  vazio: () => ({nome:"", tipo:"arremessos", meta:0, posicoes:[{id:uid(), nome:"", tentativas:10}], movimentos:[""]}),
+  drible1: () => modeloDrible(0), drible2: () => modeloDrible(1), drible3: () => modeloDrible(2)
 };
 function renderTreinos(v){
   if (UI.form) return renderForm(v);
@@ -594,7 +683,7 @@ function renderTreinos(v){
       lista.append(h("div",{class:"hist"},
         h("div",{class:"l"},h("div",null,h("b",null,t.nome)),
           h("div",{class:"muted small"},desc+(t.meta?` · meta ${t.tipo==="tempo"?fmtSeg(t.meta):t.meta}`:"")+` · ${n} registro${n===1?"":"s"}`)),
-        h("button",{class:"btn ghost sm",onclick:()=>{ UI.form = JSON.parse(JSON.stringify(Object.assign({movimentos:[],posicoes:[],alvos:{}},t))); render(); }},"Editar")));
+        h("button",{class:"btn ghost sm",onclick:()=>{ UI.form = JSON.parse(JSON.stringify(Object.assign({movimentos:[],posicoes:[],alvos:{},dicas:{},video:""},t))); render(); }},"Editar")));
     });
     v.append(lista);
   } else {
@@ -605,15 +694,18 @@ function renderTreinos(v){
   v.append(h("div",{class:"stack",style:"gap:8px"},
     !temT50 ? h("button",{class:"btn block",style:"text-align:left",onclick:()=>{ UI.form = MODELOS.t50(); render(); }},
       h("b",null,"Treino 50"),h("div",{class:"small muted",style:"font-weight:400"},"Perto e longe: 10 no canto, 10 no 45° e 5 na linha")) : null,
+    DRIBLES.map((d,k)=> ts.some(t=>t.nome===d.nome) ? null : h("button",{class:"btn block",style:"text-align:left",onclick:()=>{ UI.form = modeloDrible(k); render(); }},
+      h("b",null,d.nome+" · 5 min"),h("div",{class:"small muted",style:"font-weight:400"},d.desc))),
     !temBola ? h("button",{class:"btn block",style:"text-align:left",onclick:()=>{ UI.form = MODELOS.bola(); render(); }},
       h("b",null,"Controle de bola"),h("div",{class:"small muted",style:"font-weight:400"},"Exercícios de drible cronometrados em segundos")) : null,
     h("button",{class:"btn primary block",onclick:()=>{ UI.form = MODELOS.vazio(); render(); }},"Criar treino do zero")));
+  v.append(cartaoBackup());
 }
 
 function renderForm(v){
   const f = UI.form;
   const rep = f.tipo !== "arremessos", tempo = f.tipo === "tempo";
-  f.alvos = f.alvos || {};
+  f.alvos = f.alvos || {}; f.dicas = f.dicas || {};
   v.append(h("label",{class:"f"},"Nome do treino",h("input",{type:"text",id:"f-nome",value:f.nome,placeholder:"Ex.: Treino 50",oninput:e=>{f.nome=e.target.value;}})));
   v.append(h("div",{class:"f"},h("span",{class:"small muted",style:"font-weight:500"},"Tipo"),
     h("div",{class:"seg",style:"grid-template-columns:1fr 1fr 1fr"},
@@ -633,17 +725,27 @@ function renderForm(v){
       h("button",{class:"x","aria-label":"Remover posição",onclick:()=>{f.posicoes.splice(i,1); render();}},"×"))));
     box.append(h("button",{class:"btn sm ghost",onclick:()=>{f.posicoes.push({id:uid(),nome:"",tentativas:10}); render();}},"+ Posição"));
   } else {
-    if (tempo) box.append(h("div",{class:"edit-row"},h("h3",null,"Exercício"),h("h3",null,"Alvo (s)"),h("span")));
+    if (tempo) box.append(h("p",{class:"small muted",style:"margin:0"},"Na ordem do treino. O tempo de cada exercício é usado no treino guiado, e a dica é falada em voz alta quando ele começa."));
+    if (tempo) box.append(h("div",{class:"edit-row"},h("h3",null,"Exercício"),h("h3",null,"Tempo (s)"),h("span")));
     else box.append(h("h3",null,"Movimentos"));
-    f.movimentos.forEach((m,i)=>box.append(h("div",{class:"edit-row"+(tempo?"":" m")},
-      h("input",{type:"text",id:"f-mov-"+i,value:m,placeholder:"Ex.: Drible dentro e fora",oninput:e=>{
-        const a = f.alvos[f.movimentos[i]]; delete f.alvos[f.movimentos[i]]; f.movimentos[i]=e.target.value; if (a) f.alvos[e.target.value]=a; }}),
-      tempo ? h("input",{type:"number",inputmode:"numeric",min:"0",id:"f-alvo-"+i,value:String(f.alvos[m]||""),placeholder:"—",
-        onchange:e=>{ const s = Math.max(0,+e.target.value||0); if (s) f.alvos[f.movimentos[i]] = s; else delete f.alvos[f.movimentos[i]]; }}) : null,
-      h("button",{class:"x","aria-label":"Remover movimento",onclick:()=>{f.movimentos.splice(i,1); render();}},"×"))));
+    f.movimentos.forEach((m,i)=>{
+      const linha = h("div",{class:"edit-row"+(tempo?"":" m")},
+        h("input",{type:"text",id:"f-mov-"+i,value:m,placeholder:"Ex.: Drible dentro e fora",oninput:e=>{
+          const old = f.movimentos[i], a = f.alvos[old], d = f.dicas[old]; delete f.alvos[old]; delete f.dicas[old];
+          f.movimentos[i]=e.target.value; if (a) f.alvos[e.target.value]=a; if (d) f.dicas[e.target.value]=d; }}),
+        tempo ? h("input",{type:"number",inputmode:"numeric",min:"0",id:"f-alvo-"+i,value:String(f.alvos[m]||""),placeholder:"30",
+          onchange:e=>{ const s = Math.max(0,+e.target.value||0); if (s) f.alvos[f.movimentos[i]] = s; else delete f.alvos[f.movimentos[i]]; }}) : null,
+        h("button",{class:"x","aria-label":"Remover movimento",onclick:()=>{f.movimentos.splice(i,1); render();}},"×"));
+      if (!tempo){ box.append(linha); return; }
+      box.append(h("div",{class:"edit-ex"}, linha,
+        h("input",{type:"text",class:"dica-in",id:"f-dica-"+i,value:f.dicas[m]||"",placeholder:"Dica falada (opcional)",
+          oninput:e=>{ const k = f.movimentos[i]; if (e.target.value.trim()) f.dicas[k]=e.target.value; else delete f.dicas[k]; }})));
+    });
     box.append(h("button",{class:"btn sm ghost",onclick:()=>{f.movimentos.push(""); render();}},tempo ? "+ Exercício" : "+ Movimento"));
   }
   v.append(box);
+  if (rep) v.append(h("label",{class:"f"},"Link do vídeo (opcional)",
+    h("input",{type:"url",id:"f-video",value:f.video||"",placeholder:"https://youtu.be/…",oninput:e=>{f.video=e.target.value.trim();}})));
 
   v.append(h("div",{class:"row"},
     h("button",{class:"btn primary",style:"flex:1",onclick:salvarTreino},"Salvar treino"),
@@ -670,7 +772,13 @@ async function salvarTreino(){
   if (f.tipo !== "arremessos"){
     doc.movimentos = f.movimentos.map(m=>m.trim()).filter(Boolean);
     if (!doc.movimentos.length){ toast("Adicione pelo menos um movimento."); return; }
-    if (f.tipo === "tempo"){ doc.alvos = {}; f.movimentos.forEach(m=>{ const k = m.trim(); if (k && +(f.alvos||{})[m]) doc.alvos[k] = +f.alvos[m]; }); }
+    if (f.tipo === "tempo"){
+      doc.alvos = {}; doc.dicas = {};
+      f.movimentos.forEach(m=>{ const k = m.trim(); if (!k) return;
+        if (+(f.alvos||{})[m]) doc.alvos[k] = +f.alvos[m];
+        if (((f.dicas||{})[m]||"").trim()) doc.dicas[k] = f.dicas[m].trim(); });
+    }
+    if (/^https:\/\//.test(f.video||"")) doc.video = f.video;
   } else {
     doc.posicoes = f.posicoes.map(p=>({id:p.id||uid(), nome:p.nome.trim(), tentativas:+p.tentativas||10})).filter(p=>p.nome);
     if (!doc.posicoes.length){ toast("Adicione pelo menos uma posição."); return; }
@@ -679,6 +787,333 @@ async function salvarTreino(){
   try { await Store.put("treinos", id, doc); } catch(e){ return; }
   UI.form = null; toast("Treino salvo");
   if (!f.id){ resetReg(id); go("registrar"); } else render();
+}
+
+/* ---------- voz, som e tela acesa ---------- */
+let audioCtx = null;
+function som(freq, dur){
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = freq || 880; g.gain.value = 0.22; o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + (dur || 0.2));
+  } catch(e){}
+}
+const Voz = {
+  voz: null, falando: false,
+  init(){
+    try {
+      const pick = () => { const vs = speechSynthesis.getVoices() || [];
+        this.voz = vs.find(v=>/^pt[-_]BR/i.test(v.lang) && /luciana|felipe|google/i.test(v.name)) || vs.find(v=>/^pt[-_]BR/i.test(v.lang)) || vs.find(v=>/^pt/i.test(v.lang)) || null; };
+      pick(); speechSynthesis.addEventListener("voiceschanged", pick);
+    } catch(e){}
+  },
+  falar(txt, depois){
+    let feito = false;
+    const fim = () => { if (feito) return; feito = true; this.falando = false; if (depois) depois(); };
+    if (!("speechSynthesis" in window)){ setTimeout(fim, 30); return; }
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(txt);
+      u.lang = "pt-BR"; if (this.voz) u.voice = this.voz; u.rate = 1.05; u.volume = 1;
+      u.onend = fim; u.onerror = fim; this.falando = true;
+      speechSynthesis.speak(u);
+      setTimeout(fim, 1500 + txt.length * 95);
+    } catch(e){ fim(); }
+  },
+  calar(){ try { speechSynthesis.cancel(); } catch(e){} this.falando = false; }
+};
+Voz.init();
+let wakeGuia = null;
+function telaAcesa(on){
+  try {
+    if (on && navigator.wakeLock) navigator.wakeLock.request("screen").then(w=>{ wakeGuia = w; }, ()=>{});
+    else if (!on && wakeGuia){ wakeGuia.release(); wakeGuia = null; }
+  } catch(e){}
+}
+document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState === "visible" && guiaEl) telaAcesa(true); });
+
+/* reconhecimento de voz: só funciona quando o app roda fora do Claude (app instalado) */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let emQuadro = true; try { emQuadro = window.top !== window.self; } catch(e){ emQuadro = true; }
+const podeOuvir = !!SR && !emQuadro;
+const URL_APP = "https://lucascaramanti-dev.github.io/unavailible/basquete/";
+const Ouvido = {
+  rec: null, ativo: false, ligado: false, bloqueado: false, onTexto: null, onEstado: null,
+  ligar(){ this.ativo = true; this._start(); },
+  desligar(){ this.ativo = false; this._stop(); },
+  pausar(){ this._stop(); },
+  retomar(){ if (this.ativo) this._start(); },
+  _start(){
+    if (!podeOuvir || this.bloqueado || this.ligado || Voz.falando) return;
+    try {
+      const r = new SR();
+      r.lang = "pt-BR"; r.continuous = true; r.interimResults = false; r.maxAlternatives = 3;
+      r.onresult = e => {
+        for (let i = e.resultIndex; i < e.results.length; i++){
+          if (!e.results[i].isFinal) continue;
+          const alts = []; for (let j = 0; j < e.results[i].length; j++) alts.push(e.results[i][j].transcript);
+          if (this.onTexto) this.onTexto(alts);
+        }
+      };
+      r.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed"){ this.bloqueado = true; this.ativo = false; } this._estado(); };
+      r.onend = () => { this.ligado = false; this.rec = null; this._estado();
+        if (this.ativo && !this.bloqueado && !Voz.falando) setTimeout(()=>this._start(), 250); };
+      r.start(); this.rec = r; this.ligado = true; this._estado();
+    } catch(e){ this.ligado = false; this._estado(); }
+  },
+  _stop(){ const r = this.rec; this.rec = null; this.ligado = false; if (r){ r.onend = null; try { r.abort(); } catch(e){} } this._estado(); },
+  _estado(){ if (this.onEstado) this.onEstado(); }
+};
+
+/* entende frases como "fiz 3 de 10", "acertei cinco", "3/10", "nenhum", "voltar" */
+const NUMS = {zero:0,nenhum:0,nenhuma:0,um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,
+  onze:11,doze:12,treze:13,quatorze:14,catorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20};
+function interpretar(txt, max){
+  let s = String(txt).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
+  s = s.replace(/(\d+)\s*\/\s*(\d+)/g, "$1 de $2").replace(/[^a-z0-9 ]/g, " ");
+  if (/\b(voltar|volta|desfazer|corrigir)\b/.test(s)) return {cmd:"voltar"};
+  if (/\b(repetir|repete)\b/.test(s)) return {cmd:"repetir"};
+  const tk = s.split(/\s+/).filter(Boolean).map(w => /^\d+$/.test(w) ? +w : (w in NUMS ? NUMS[w] : w));
+  let n = null;
+  for (let i = 0; i + 2 < tk.length; i++)
+    if (typeof tk[i] === "number" && /^(de|em|do|dos)$/.test(tk[i+1]) && typeof tk[i+2] === "number") n = tk[i];
+  if (n === null) for (let i = 0; i + 1 < tk.length; i++)
+    if (/^(fiz|acertei|acerto|foram|marquei)$/.test(tk[i]) && typeof tk[i+1] === "number") n = tk[i+1];
+  if (n === null && /\b(errei todos|errei tudo|nao acertei nenhum|zerei)\b/.test(s)) n = 0;
+  if (n === null && /\b(acertei todos|acertei tudo)\b/.test(s)) n = max;
+  if (n === null || n > max) return null;
+  return {n};
+}
+
+let guiaEl = null;
+function abrirCamada(){
+  if (!guiaEl){ guiaEl = h("div",{class:"guia",role:"dialog","aria-modal":"true","aria-label":"Treino guiado"}); document.body.append(guiaEl); }
+  document.body.style.overflow = "hidden";
+  return guiaEl;
+}
+function fecharCamada(){
+  if (guiaEl){ guiaEl.remove(); guiaEl = null; }
+  document.body.style.overflow = ""; telaAcesa(false); Voz.calar(); Ouvido.desligar();
+  clearInterval(GT.tick); GT.tick = null;
+}
+
+/* ----- treino guiado por tempo (Drible 1, 2, 3) ----- */
+const GT = {tick:null};
+const fmtRel = s => s >= 60 ? fmtSeg(s) : String(s);
+function abrirGuiaTempo(t){
+  pararTimer();
+  const et = (t.movimentos||[]).map(m=>({nome:m, seg:Math.max(5, +(t.alvos||{})[m] || 30), dica:(t.dicas||{})[m] || ""}));
+  if (!et.length) return;
+  clearInterval(GT.tick);
+  Object.assign(GT, {t, et, i:-1, fase:"prep", fimEm:Date.now()+6000, resto:0, pausado:false, feitos:et.map(()=>0), bip:null, aviso10:false, salvo:false, erro:false});
+  som(440, 0.01); telaAcesa(true);
+  Voz.falar(`Prepare-se. Primeiro exercício: ${et[0].nome}.`);
+  montarGuiaTempo();
+  GT.tick = setInterval(tickTempo, 200);
+}
+function tickTempo(){
+  if (GT.pausado || GT.fase === "fim") return;
+  const rest = GT.fimEm - Date.now(), s = Math.max(0, Math.ceil(rest/1000));
+  const el = document.getElementById("g-tempo");
+  if (el){ el.textContent = fmtRel(s); el.classList.toggle("fim3", s <= 3); }
+  const bar = document.getElementById("g-bar");
+  if (bar && GT.fase === "ex"){ const tot = GT.et[GT.i].seg*1000; bar.style.width = Math.max(0, Math.min(100, 100*(1-rest/tot)))+"%"; }
+  if (s <= 3 && s >= 1 && GT.bip !== s){ GT.bip = s; som(660, 0.12); }
+  if (GT.fase === "ex" && !GT.aviso10 && GT.et[GT.i].seg >= 25 && s === 10){ GT.aviso10 = true; Voz.falar("Faltam 10 segundos!"); }
+  if (rest <= 0){ if (GT.fase === "ex") GT.feitos[GT.i] = GT.et[GT.i].seg; proximaEtapa(); }
+}
+function proximaEtapa(){
+  GT.i++; GT.bip = null; GT.aviso10 = false;
+  if (GT.i >= GT.et.length){ concluirGuiaTempo(false); return; }
+  const e = GT.et[GT.i];
+  GT.fase = "ex"; GT.fimEm = Date.now() + e.seg*1000; GT.pausado = false;
+  som(990, 0.35);
+  Voz.falar(e.dica ? `${e.nome}. ${e.dica}` : e.nome);
+  montarGuiaTempo();
+}
+function decorridoAtual(){
+  if (GT.fase !== "ex") return 0;
+  const rest = GT.pausado ? GT.resto : GT.fimEm - Date.now();
+  return Math.max(0, Math.min(GT.et[GT.i].seg, GT.et[GT.i].seg - rest/1000));
+}
+function pausarTempo(){
+  if (GT.pausado){ GT.fimEm = Date.now() + GT.resto; GT.pausado = false; Voz.falar("Continuando."); }
+  else { GT.resto = GT.fimEm - Date.now(); GT.pausado = true; Voz.calar(); }
+  montarGuiaTempo();
+}
+function pularTempo(){ if (GT.fase === "ex") GT.feitos[GT.i] = Math.round(decorridoAtual()); proximaEtapa(); }
+async function concluirGuiaTempo(parcial){
+  if (GT.fase === "ex" && parcial) GT.feitos[GT.i] = Math.round(decorridoAtual());
+  clearInterval(GT.tick); GT.tick = null; GT.fase = "fim"; telaAcesa(false);
+  const itens = GT.et.map((e,i)=>({movimento:e.nome, segundos:Math.round(GT.feitos[i])})).filter(x=>x.segundos>0);
+  GT.itens = itens; GT.parcial = parcial;
+  if (!parcial){ som(1200, 0.5); Voz.falar("Treino concluído. Mandou bem!"); } else Voz.calar();
+  montarGuiaTempo();
+  if (!itens.length) return;
+  const doc = {treinoId:GT.t.id, tipo:"tempo", data:hoje(), itens, total:itens.reduce((a,x)=>a+x.segundos,0),
+    nota: parcial ? "Encerrado antes do fim" : "", criadoEm: Date.now()};
+  try { await Store.put("sessoes", uid(), doc); GT.salvo = true; prefs.ultimo = GT.t.id; savePrefs(); }
+  catch(e){ GT.erro = true; }
+  if (guiaEl && GT.fase === "fim") montarGuiaTempo();
+}
+function montarGuiaTempo(){
+  const g = abrirCamada(); g.replaceChildren();
+  g.classList.toggle("prep", GT.fase === "prep");
+  const t = GT.t, n = GT.et.length;
+  if (GT.fase === "fim"){
+    const tot = (GT.itens||[]).reduce((a,x)=>a+x.segundos,0);
+    g.append(h("div",{class:"g-fim"},
+      h("h3",null,t.nome),
+      h("div",{class:"big num"},fmtSeg(tot)),
+      h("p",{style:"margin:0;font-size:18px"}, GT.parcial ? "Treino encerrado antes do fim." : "Treino concluído. Mandou bem!"),
+      h("p",{class:"muted",style:"margin:0"}, !GT.itens.length ? "Nada foi registrado." : GT.erro ? "Não consegui salvar este treino." : GT.salvo ? "Salvo na sua evolução." : "Salvando…"),
+      h("div",{class:"card"}, (GT.itens||[]).map(x=>h("div",{class:"mov"},h("span",null,x.movimento),h("b",{class:"num"},fmtSeg(x.segundos))))),
+      h("button",{class:"btn primary",onclick:()=>{ fecharCamada(); UI.evoTreino = t.id; go("evolucao"); }},"Ver evolução"),
+      h("button",{class:"btn ghost",onclick:()=>{ fecharCamada(); render(); }},"Fechar")));
+    return;
+  }
+  const prep = GT.fase === "prep", e = prep ? GT.et[0] : GT.et[GT.i], prox = prep ? null : GT.et[GT.i+1];
+  const rest = GT.pausado ? GT.resto : GT.fimEm - Date.now();
+  g.append(
+    h("div",{class:"g-top"},h("span",null,t.nome),h("span",{class:"num"}, prep ? "Começa já" : `${GT.i+1} de ${n}`)),
+    h("div",{class:"g-prog"},h("i",{id:"g-bar"})),
+    h("h2",{class:"g-nome"}, prep ? "Prepare-se" : e.nome),
+    h("p",{class:"g-dica"}, prep ? `Primeiro: ${e.nome} · ${fmtSeg(e.seg)}` : e.dica),
+    h("div",{class:"g-tempo",id:"g-tempo","aria-live":"off"}, GT.pausado ? "II" : fmtRel(Math.max(0, Math.ceil(rest/1000)))),
+    h("p",{class:"g-prox"}, prep ? "" : prox ? `Depois: ${prox.nome} · ${fmtSeg(prox.seg)}` : "Último exercício"),
+    h("div",{class:"g-ctrl"},
+      h("button",{class:"btn",onclick:pausarTempo}, GT.pausado ? "Continuar" : "Pausar"),
+      h("button",{class:"btn",onclick:pularTempo}, prep ? "Começar" : "Pular"),
+      h("button",{class:"btn",onclick:()=>concluirGuiaTempo(true)},"Encerrar")));
+}
+
+/* ----- Treino 50 guiado por voz ----- */
+const G5 = {};
+function abrirGuia50(t){
+  const ps = (t.posicoes||[]).filter(p=>+p.tentativas>0);
+  if (!ps.length) return;
+  Object.assign(G5, {t, ps, i:0, val:{}, ouvi:"", fase:"ex", salvo:false, erro:false});
+  som(440, 0.01); telaAcesa(true);
+  Ouvido.onTexto = ouvir50; Ouvido.onEstado = atualizarMic50; Ouvido.ativo = podeOuvir;
+  Voz.falar(`${t.nome}. Primeira posição: ${ps[0].nome}.` + (podeOuvir ? ` Quando terminar, diga quantos acertou. Por exemplo: fiz 3 de ${ps[0].tentativas}.` : ""),
+    ()=>Ouvido.retomar());
+  montarGuia50();
+}
+function ouvir50(alts){
+  if (G5.fase !== "ex") return;
+  const p = G5.ps[G5.i];
+  for (const a of alts){
+    const r = interpretar(a, +p.tentativas);
+    if (!r) continue;
+    G5.ouvi = a;
+    if (r.cmd === "voltar") voltar50();
+    else if (r.cmd === "repetir"){ Ouvido.pausar(); Voz.falar(`${p.nome}. De ${p.tentativas}.`, ()=>Ouvido.retomar()); }
+    else registrar50(r.n);
+    return;
+  }
+  G5.ouvi = alts[0] || "";
+  const el = document.getElementById("g-ouvi");
+  if (el) el.textContent = `Ouvi “${G5.ouvi}”. Diga, por exemplo: fiz 3 de ${p.tentativas}.`;
+}
+function registrar50(n){
+  const p = G5.ps[G5.i];
+  G5.val[p.id] = n; G5.i++;
+  Ouvido.pausar(); som(990, 0.2);
+  if (G5.i >= G5.ps.length){ concluir50(false); return; }
+  const prox = G5.ps[G5.i];
+  Voz.falar(`${n} de ${p.tentativas}. Agora: ${prox.nome}.`, ()=>Ouvido.retomar());
+  montarGuia50();
+}
+function voltar50(){
+  if (G5.i === 0) return;
+  G5.i--; delete G5.val[G5.ps[G5.i].id];
+  Ouvido.pausar();
+  Voz.falar(`Voltando para ${G5.ps[G5.i].nome}.`, ()=>Ouvido.retomar());
+  montarGuia50();
+}
+async function concluir50(parcial){
+  G5.fase = "fim"; Ouvido.desligar(); telaAcesa(false);
+  const resultados = G5.ps.filter(p=>p.id in G5.val).map(p=>({posId:p.id, nome:p.nome, acertos:G5.val[p.id], tentativas:+p.tentativas}));
+  const ac = resultados.reduce((a,r)=>a+r.acertos,0), tt = resultados.reduce((a,r)=>a+r.tentativas,0);
+  G5.res = {resultados, ac, tt}; G5.parcial = parcial;
+  if (!parcial){ som(1200, 0.5); Voz.falar(`Fim do treino. Você acertou ${ac} de ${tt}.`); } else Voz.calar();
+  montarGuia50();
+  if (!resultados.length) return;
+  const doc = {treinoId:G5.t.id, tipo:"arremessos", data:hoje(), resultados, acertos:ac, tentativas:tt,
+    nota: parcial ? "Encerrado antes do fim" : "", criadoEm:Date.now()};
+  try { await Store.put("sessoes", uid(), doc); G5.salvo = true; prefs.ultimo = G5.t.id; savePrefs(); }
+  catch(e){ G5.erro = true; }
+  if (guiaEl && G5.fase === "fim") montarGuia50();
+}
+function atualizarMic50(){
+  const el = document.getElementById("g-mic"); if (!el) return;
+  el.classList.toggle("on", Ouvido.ligado);
+  el.lastChild.textContent = Ouvido.bloqueado ? "Microfone bloqueado" : Ouvido.ligado ? "Ouvindo" : Voz.falando ? "Falando…" : "Microfone pausado";
+  const b = document.getElementById("g-ligar"); if (b) b.hidden = Ouvido.ligado || Ouvido.bloqueado || !podeOuvir;
+}
+function montarGuia50(){
+  const g = abrirCamada(); g.replaceChildren(); g.classList.remove("prep");
+  const t = G5.t;
+  if (G5.fase === "fim"){
+    const r = G5.res;
+    g.append(h("div",{class:"g-fim"},
+      h("h3",null,t.nome),
+      h("div",{class:"big num"},r.ac,h("small",{class:"muted",style:"font-size:36px"},"/"+r.tt)),
+      h("p",{style:"margin:0;font-size:18px"}, r.tt ? `${pct(r.ac,r.tt)}% de acerto` + (t.meta ? (r.ac >= t.meta ? " · meta batida!" : ` · meta ${t.meta}`) : "") : "Nenhuma posição anotada."),
+      h("p",{class:"muted",style:"margin:0"}, !r.resultados.length ? "Nada foi registrado." : G5.erro ? "Não consegui salvar este treino." : G5.salvo ? "Salvo na sua evolução." : "Salvando…"),
+      h("div",{class:"card"}, r.resultados.map(x=>h("div",{class:"mov"},h("span",null,x.nome),h("b",{class:"num"},`${x.acertos}/${x.tentativas}`)))),
+      h("button",{class:"btn primary",onclick:()=>{ fecharCamada(); UI.evoTreino = t.id; go("evolucao"); }},"Ver evolução"),
+      h("button",{class:"btn ghost",onclick:()=>{ fecharCamada(); render(); }},"Fechar")));
+    return;
+  }
+  const p = G5.ps[G5.i], n = G5.ps.length, prox = G5.ps[G5.i+1];
+  const nums = h("div",{class:"g-nums",role:"group","aria-label":"Quantos acertou"});
+  for (let k = 0; k <= +p.tentativas; k++) nums.append(h("button",{onclick:()=>registrar50(k)},k));
+  g.append(
+    h("div",{class:"g-top"},h("span",null,`${t.nome} · ${G5.i+1} de ${n}`),
+      podeOuvir ? h("span",{class:"g-mic",id:"g-mic"},h("i"),h("span",null,"…")) : null),
+    h("div",{class:"g-prog"},h("i",{style:`width:${100*G5.i/n}%`})),
+    h("h2",{class:"g-nome"},p.nome),
+    h("div",{class:"g-val num"},"?",h("small",null," / "+p.tentativas)),
+    h("p",{class:"g-ouvi",id:"g-ouvi"}, podeOuvir ? `Diga “fiz 3 de ${p.tentativas}”. Para corrigir a anterior, diga “voltar”.` : "Quantos você acertou? Toque no número."),
+    h("p",{class:"g-prox"}, prox ? `Depois: ${prox.nome}` : "Última posição"),
+    nums,
+    h("div",{class:"g-ctrl"},
+      h("button",{class:"btn",onclick:voltar50,disabled:G5.i===0},"Voltar"),
+      h("button",{class:"btn",id:"g-ligar",hidden:true,onclick:()=>Ouvido.ligar()},"Ouvir"),
+      h("button",{class:"btn",onclick:()=>concluir50(true)},"Encerrar")));
+  if (!podeOuvir) g.append(h("p",{class:"small muted",style:"margin:0;text-align:center"},
+      "Para registrar falando, abra o app instalado no Safari: ", h("span",{style:"user-select:all;color:var(--ink)"},URL_APP)));
+  atualizarMic50();
+}
+
+/* ----- backup dos dados ----- */
+function cartaoBackup(){
+  const area = h("textarea",{id:"bk-txt",rows:3,placeholder:"Cole aqui os dados copiados do outro aparelho ou da outra versão do app"});
+  const sai = h("textarea",{id:"bk-out",rows:3,readonly:true,hidden:true});
+  return h("div",{class:"card stack",style:"margin-top:8px"},
+    h("h3",null,"Levar dados para outro lugar"),
+    h("p",{class:"small muted",style:"margin:0"},"Copie seus treinos e registros aqui e cole na outra versão do app (por exemplo, no app instalado, que aceita comando de voz)."),
+    h("button",{class:"btn",onclick:()=>{
+      const txt = JSON.stringify({treinos:Store.treinos, sessoes:Store.sessoes});
+      sai.value = txt; sai.hidden = false; sai.select();
+      try { navigator.clipboard.writeText(txt).then(()=>toast("Dados copiados"), ()=>toast("Selecione o texto e copie")); } catch(e){ toast("Selecione o texto e copie"); }
+    }},"Copiar meus dados"), sai,
+    area,
+    h("button",{class:"btn ghost",onclick:async()=>{
+      let d; try { d = JSON.parse(area.value); } catch(e){ toast("Esse texto não é um backup válido."); return; }
+      if (!d || typeof d !== "object" || typeof d.treinos !== "object" || typeof d.sessoes !== "object"){ toast("Esse texto não é um backup válido."); return; }
+      let n = 0;
+      try {
+        for (const col of ["treinos","sessoes"]) for (const [id, doc] of Object.entries(d[col] || {})){
+          if (!/^[A-Za-z0-9_\-.~:@+]{1,200}$/.test(id) || !doc || typeof doc !== "object") continue;
+          await Store.put(col, id, doc); n++;
+        }
+      } catch(e){}
+      area.value = ""; toast(`${n} itens importados`); render();
+    }},"Importar dados colados"));
 }
 
 /* ---------- início ---------- */
