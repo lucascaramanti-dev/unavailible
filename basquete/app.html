@@ -107,6 +107,34 @@ table.t td.r,table.t th.r{text-align:right}
 .x{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:18px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;z-index:9;max-width:calc(100% - 32px)}
 .banner{font-size:13px;padding:10px 12px;border-radius:10px;background:var(--accent-soft);color:var(--ink)}
+/* tutorial em cards */
+.tut-cards{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;flex:1 1 auto;min-height:0;scrollbar-width:none;margin:0 -2px;padding:0 2px}
+.tut-cards::-webkit-scrollbar{display:none}
+.tut-card{flex:0 0 100%;scroll-snap-align:center;display:flex;flex-direction:column;gap:12px;min-width:0;max-width:560px;margin:0 auto}
+.tut-fig{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px;display:flex;justify-content:center}
+.tut-fig svg{width:100%;max-width:440px;height:auto;max-height:40vh;display:block}
+.tut-card h2{font-family:var(--display);font-size:34px;line-height:1;margin:0;text-transform:uppercase}
+.tut-meta{display:flex;gap:8px;flex-wrap:wrap}
+.tut-card ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:16px}
+.tut-dica{margin:0;font-size:15px;color:var(--muted);border-left:3px solid var(--accent);padding-left:10px}
+.tut-nav{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;flex:none}
+.tut-nav .num{text-align:center;font-weight:600;color:var(--muted)}
+.fig-c{fill:none;stroke:var(--line);stroke-width:2}
+.fig-pessoa{fill:none;stroke:var(--ink);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.fig-cab{fill:var(--ink)}
+.fig-bola{fill:var(--accent)}
+.fig-cam{fill:none;stroke:var(--accent);stroke-width:3;stroke-dasharray:7 6;stroke-linecap:round}
+.fig-tras{opacity:.45}
+.fig-chao{stroke:var(--muted);stroke-width:2}
+.fig-txt{fill:var(--muted);font:600 11px var(--body)}
+.fig-txt.f{fill:var(--ink)}
+.fig-real{stroke:var(--accent)}
+.q-linha{fill:none;stroke:var(--muted);stroke-width:2}
+.q-chao{fill:var(--sunken)}
+.q-pt{fill:var(--surface);stroke:var(--muted);stroke-width:2}
+.q-pt.on{fill:var(--accent);stroke:var(--accent)}
+.q-num{font:700 12px var(--body);fill:var(--muted);text-anchor:middle}
+.q-num.on{fill:var(--on-accent)}
 /* treino guiado em tela cheia */
 .guia{position:fixed;inset:0;z-index:30;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;gap:14px;overflow-y:auto;
   padding-top:calc(14px + env(safe-area-inset-top,0px));padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));
@@ -326,6 +354,7 @@ function renderRegArr(v,t){
   const posicoes = t.posicoes || [];
   if (!UI.editId && posicoes.length) v.append(h("div",{class:"card guiado"},
     h("button",{class:"btn primary",onclick:()=>abrirGuia50(t)},"▶ Treino guiado por voz"),
+    h("button",{class:"btn ghost",onclick:()=>abrirTutorial(t)},"Ver como fazer"),
     h("p",{class:"small muted",style:"margin:0"}, podeOuvir
       ? "Mostra uma posição por vez. Depois de arremessar, diga “fiz 3 de 10” e o app anota e passa para a próxima."
       : "Mostra uma posição por vez, em letras grandes. Aqui você toca no número de acertos. Para falar em vez de tocar, use o app instalado (veja abaixo).")));
@@ -416,6 +445,7 @@ function renderRegTempo(v,t){
     const dur = movs.reduce((a,m)=>a+(+(t.alvos||{})[m]||30),0);
     v.append(h("div",{class:"card guiado"},
       h("button",{class:"btn primary",onclick:()=>abrirGuiaTempo(t)},`▶ Iniciar treino guiado · ${fmtSeg(dur)}`),
+      h("button",{class:"btn ghost",onclick:()=>abrirTutorial(t)},"Ver como fazer"),
       h("p",{class:"small muted",style:"margin:0"},`${movs.length} exercícios. Cronômetro gigante, troca sozinho de exercício e fala o nome e a dica em voz alta. Não precisa tocar no celular.`),
       /^https:\/\//.test(t.video||"") ? h("a",{class:"btn ghost",href:t.video,target:"_blank",rel:"noopener"},"Ver o vídeo no YouTube") : null));
     v.append(h("h3",{style:"margin-top:4px"},"Ou anote à mão"));
@@ -699,6 +729,7 @@ function renderTreinos(v){
     !temBola ? h("button",{class:"btn block",style:"text-align:left",onclick:()=>{ UI.form = MODELOS.bola(); render(); }},
       h("b",null,"Controle de bola"),h("div",{class:"small muted",style:"font-weight:400"},"Exercícios de drible cronometrados em segundos")) : null,
     h("button",{class:"btn primary block",onclick:()=>{ UI.form = MODELOS.vazio(); render(); }},"Criar treino do zero")));
+  v.append(cartaoVoz());
   v.append(cartaoBackup());
 }
 
@@ -804,11 +835,24 @@ const Voz = {
   voz: null, falando: false,
   init(){
     try {
-      const pick = () => { const vs = speechSynthesis.getVoices() || [];
-        this.voz = vs.find(v=>/^pt[-_]BR/i.test(v.lang) && /luciana|felipe|google/i.test(v.name)) || vs.find(v=>/^pt[-_]BR/i.test(v.lang)) || vs.find(v=>/^pt/i.test(v.lang)) || null; };
+      const pick = () => {
+        const vs = this.lista();
+        this.voz = vs.find(v=>v.name === prefs.voz) || vs[0] || null;
+        try { if (UI.tab === "treinos" && !UI.form && !guiaEl) render(); } catch(e){}
+      };
       pick(); speechSynthesis.addEventListener("voiceschanged", pick);
     } catch(e){}
   },
+  /* vozes em português, as masculinas e melhoradas primeiro (soam mais como um treinador) */
+  lista(){
+    let vs = [];
+    try { vs = (speechSynthesis.getVoices() || []).filter(v=>/^pt/i.test(v.lang)); } catch(e){}
+    const masc = /felipe|antonio|ant[oô]nio|thiago|daniel|fabio|f[aá]bio|julio|j[uú]lio|donato|humberto|nicolau|valerio|val[eé]rio|reed|eddy|rocko|male|mascul/i;
+    const nota = v => (masc.test(v.name) ? 100 : 0) + (/premium|enhanced|melhorad|natural|neural|online/i.test(v.name + " " + v.voiceURI) ? 50 : 0)
+      + (/^pt[-_]BR/i.test(v.lang) ? 20 : 0) + (/rocko|grandpa|grandma|vov/i.test(v.name) ? -60 : 0);
+    return vs.sort((a,b)=>nota(b)-nota(a));
+  },
+  ehMasc(v){ return !!v && /felipe|antonio|ant[oô]nio|thiago|daniel|fabio|f[aá]bio|julio|j[uú]lio|donato|humberto|nicolau|valerio|val[eé]rio|reed|eddy|male|mascul/i.test(v.name); },
   falar(txt, depois){
     let feito = false;
     const fim = () => { if (feito) return; feito = true; this.falando = false; if (depois) depois(); };
@@ -816,7 +860,7 @@ const Voz = {
     try {
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(txt);
-      u.lang = "pt-BR"; if (this.voz) u.voice = this.voz; u.rate = 1.05; u.volume = 1;
+      u.lang = "pt-BR"; if (this.voz) u.voice = this.voz; u.rate = +prefs.velVoz || 1.02; u.pitch = this.ehMasc(this.voz) ? 0.92 : 1; u.volume = 1;
       u.onend = fim; u.onerror = fim; this.falando = true;
       speechSynthesis.speak(u);
       setTimeout(fim, 1500 + txt.length * 95);
@@ -1087,6 +1131,176 @@ function montarGuia50(){
   if (!podeOuvir) g.append(h("p",{class:"small muted",style:"margin:0;text-align:center"},
       "Para registrar falando, abra o app instalado no Safari: ", h("span",{style:"user-select:all;color:var(--ink)"},URL_APP)));
   atualizarMic50();
+}
+
+/* ----- voz do treinador (configuração) ----- */
+function cartaoVoz(){
+  const vs = Voz.lista();
+  const box = h("div",{class:"card stack",style:"margin-top:8px"},
+    h("h3",null,"Voz do treinador"));
+  if (!vs.length){
+    box.append(h("p",{class:"small muted",style:"margin:0"},"Este aparelho não mostrou vozes em português. Abra o app instalado no Safari do iPhone para usar a voz."));
+    return box;
+  }
+  const sel = h("select",{id:"voz-sel",style:"width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)",
+    onchange:e=>{ prefs.voz = e.target.value; savePrefs(); Voz.voz = vs.find(v=>v.name===prefs.voz) || vs[0]; Voz.falar("Bora treinar! Joelho flexionado, olha pra frente."); }},
+    vs.map(v=>h("option",{value:v.name,selected:Voz.voz && v.name===Voz.voz.name},
+      v.name.replace(/\s*\(.*\)$/,"") + (Voz.ehMasc(v) ? " · masculina" : "") + (/premium|enhanced|melhorad|natural|neural/i.test(v.name+" "+v.voiceURI) ? " · melhorada" : ""))));
+  const vel = h("input",{type:"range",id:"voz-vel",min:"0.85",max:"1.2",step:"0.05",value:String(+prefs.velVoz||1.02),style:"width:100%",
+    onchange:e=>{ prefs.velVoz = +e.target.value; savePrefs(); Voz.falar("Mais forte, mais forte!"); }});
+  box.append(sel,
+    h("label",{class:"f"},"Velocidade da fala",vel),
+    h("button",{class:"btn",onclick:()=>Voz.falar("Mão direita. Drible forte. Quanto mais forte você for, mais vai melhorar o drible.")},"Testar voz"),
+    h("p",{class:"small muted",style:"margin:0"},
+      "Para uma voz masculina mais natural no iPhone: Ajustes → Acessibilidade → Conteúdo Falado → Vozes → Português (Brasil) → baixe “Felipe (Melhorada)”. Depois feche e abra o app e escolha Felipe aqui."));
+  return box;
+}
+
+/* ----- tutorial: cards com desenho de cada exercício ----- */
+const NS = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs, ...kids){ return s(tag, attrs, ...kids); }
+
+/* quadra vista de cima, cesta no alto. Posições perto/longe × canto/45°/linha */
+const QPOS = {
+  "perto-canto":[[92,38],[208,38]], "perto-45":[[108,82],[192,82]], "perto-linha":[[150,100]],
+  "longe-canto":[[44,38],[256,38]], "longe-45":[[72,118],[228,118]], "longe-linha":[[150,152]]
+};
+function chavePos(nome){
+  const n = String(nome).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
+  const d = /longe/.test(n) ? "longe" : /perto/.test(n) ? "perto" : null;
+  const a = /canto/.test(n) ? "canto" : /45/.test(n) ? "45" : /(linha|centro|topo|frente|meio)/.test(n) ? "linha" : null;
+  return d && a ? d+"-"+a : null;
+}
+function quadra(ativos, rotulos){
+  const g = svgEl("svg",{viewBox:"0 0 300 190",role:"img","aria-label":"Quadra com as posições de arremesso"});
+  g.append(svgEl("rect",{x:6,y:6,width:288,height:178,rx:8,class:"q-chao"}));
+  g.append(svgEl("path",{class:"q-linha",d:"M6 6H294 M110 6V122H190V6 M150 122m-30 0a30 30 0 0 0 60 0 M24 6V58 M276 6V58 M24 58A132 132 0 0 0 276 58"}));
+  g.append(svgEl("path",{class:"q-linha",d:"M132 20H168",style:"stroke-width:3"}));
+  g.append(svgEl("circle",{cx:150,cy:30,r:8,class:"q-linha",style:"stroke:var(--accent);stroke-width:2.5"}));
+  Object.entries(QPOS).forEach(([k,pts])=>pts.forEach(([x,y],j)=>{
+    const on = ativos.includes(k);
+    g.append(svgEl("circle",{cx:x,cy:y,r:on?12:7,class:"q-pt"+(on?" on":"")}));
+    const r = rotulos && rotulos[k];
+    if (r != null) g.append(svgEl("text",{x, y:y+4, class:"q-num"+(on?" on":"")}, Array.isArray(r) ? r[j] : r));
+  }));
+  return g;
+}
+
+/* jogador de frente, em posição de drible; o desenho muda conforme o tipo do exercício */
+function tipoDrible(nome){
+  const n = String(nome).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
+  const lado = /esquerd/.test(n) ? -1 : 1;
+  const t = /costas|tras das/.test(n) ? "costas" : /tesoura|entre as pernas|entre pernas/.test(n) ? (/em pe|relax/.test(n) ? "tesourape" : "tesoura")
+    : /in and out|in.out|finta/.test(n) ? "inout" : /combo|combinad/.test(n) ? "combo" : /barreira|lado pro outro|lado para o outro/.test(n) ? "barreira"
+    : /circul/.test(n) ? "circulo" : /v frontal|v na frente|frontal/.test(n) ? "vfrente" : /v lateral|lateral/.test(n) ? "vlado"
+    : /cross/.test(n) ? "cross" : /explos/.test(n) ? "forte" : /alto|recupera/.test(n) ? "alto" : /curt/.test(n) ? "curto" : "joelho";
+  return {t, lado};
+}
+const COMO = {
+  joelho:["Bola na altura do joelho, quicando do lado do corpo.","Empurre a bola com força pro chão.","Joelhos flexionados, peito pra fora, olhar pra frente."],
+  curto:["Bola bem baixa, abaixo do joelho, com quiques rápidos.","Use a ponta dos dedos, não a palma da mão.","Mantenha a postura e olhe pra cima."],
+  alto:["Bola na altura da cintura, sem levantar demais.","Mão sempre em cima da bola.","É o drible de recuperação: respire fundo."],
+  forte:["Quique forte e rápido, como uma explosão.","Postura um pouco inclinada pra frente.","A bola não pode subir acima do joelho."],
+  cross:["Bata a bola na frente do corpo e passe pra outra mão.","Quique baixo, na altura do joelho.","Não precisa abrir muito os braços."],
+  tesoura:["Passe a bola por baixo das pernas, de uma mão pra outra.","Troque a perna da frente a cada passagem, como uma tesoura.","Olhe pra frente, não pra bola."],
+  tesourape:["Fique em pé, pernas afastadas, uma na frente da outra.","Passe a bola devagar por baixo da perna da frente.","Respire fundo e recupere o fôlego."],
+  costas:["Leve a bola por trás do quadril até a outra mão.","Empurre com a mão aberta; a bola quica atrás de você.","Boa pegada protege a bola do defensor."],
+  circulo:["Drible em volta do pé, desenhando um círculo no chão.","A mão vai rodando por cima da bola.","Mantenha o joelho flexionado."],
+  vfrente:["Com a mesma mão, leve a bola de um lado pro outro na frente do corpo.","A bola desenha um V: quica no meio e volta pra mão.","Gire o pulso: a mão passa por fora da bola."],
+  vlado:["Do lado do corpo, leve a bola pra frente e pra trás.","A bola desenha um V de lado.","A mão acompanha a bola o tempo todo."],
+  inout:["Finja que vai cruzar: leve a bola pra dentro e traga de volta pra fora.","Junto, dê um passo de finta com a perna oposta.","Ombros e olhar vendem a finta."],
+  barreira:["Drible de um lado pro outro, na frente do corpo.","Imagine uma barreira no meio: a bola passa por cima dela.","Fique baixo, mas a bola sobe um pouco no meio."],
+  combo:["Junte os dois: V na frente, depois V do lado.","Frente, lado, frente, lado, sem parar.","Movimente o corpo junto com a bola."]
+};
+function figuraDrible(nome){
+  const {t, lado} = tipoDrible(nome);
+  const g = svgEl("svg",{viewBox:"0 0 220 230",role:"img","aria-label":"Desenho do exercício "+nome});
+  g.append(svgEl("line",{x1:10,y1:212,x2:210,y2:212,class:"fig-chao"}));
+  const corpo = svgEl("g",{transform: lado < 0 ? "translate(220,0) scale(-1,1)" : ""});
+  const pessoa = svgEl("g",{class:"fig-pessoa"});
+  const pernasTesoura = t === "tesoura" || t === "tesourape";
+  // tronco inclinado, quadril baixo, joelhos flexionados
+  pessoa.append(svgEl("path",{d:"M110 52 L106 118"}));
+  pessoa.append(svgEl("path",{d: pernasTesoura ? "M106 118 L80 160 L62 208 M106 118 L136 158 L150 208" : "M106 118 L84 160 L80 208 M106 118 L130 160 L134 208"}));
+  pessoa.append(svgEl("path",{d:"M108 66 L78 96 L70 120"}));          // braço livre (protege)
+  const maoY = t === "alto" ? 104 : t === "curto" ? 150 : 132;
+  pessoa.append(svgEl("path",{d:`M108 66 L140 ${maoY-30} L150 ${maoY}`}));   // braço do drible
+  corpo.append(pessoa);
+  corpo.append(svgEl("circle",{cx:112,cy:36,r:14,class:"fig-cab"}));
+  const cam = (d, extra) => corpo.append(svgEl("path",Object.assign({d, class:"fig-cam"}, extra||{})));
+  const bola = (x,y,cls) => corpo.append(svgEl("circle",{cx:x,cy:y,r:11,class:"fig-bola"+(cls?" "+cls:"")}));
+  const seta = (x,y,ang) => corpo.append(svgEl("path",{d:"M0 0 L-9 -5 L-9 5 Z",transform:`translate(${x},${y}) rotate(${ang})`,style:"fill:var(--accent)"}));
+  switch (t){
+    case "curto": cam("M152 162 V204"); bola(152,184); seta(152,204,90); break;
+    case "alto": cam("M152 118 V204"); bola(152,150); seta(152,204,90); break;
+    case "forte": cam("M152 146 V204"); cam("M162 146 V204"); bola(154,176); seta(152,204,90); break;
+    case "cross": cam("M150 146 L110 206 L68 146"); bola(150,146); seta(70,149,-56); break;
+    case "barreira": cam("M150 150 Q110 112 68 150"); cam("M150 150 V204",{style:"opacity:.6"}); corpo.append(svgEl("rect",{x:104,y:166,width:12,height:46,rx:3,style:"fill:var(--line)"})); bola(150,150); seta(70,149,50); break;
+    case "costas": cam("M150 140 Q112 176 70 150",{class:"fig-cam fig-tras"}); bola(150,140); bola(108,168,"fig-tras"); seta(72,151,-30); break;
+    case "tesoura": case "tesourape": cam("M150 150 Q112 214 74 168"); bola(150,150); seta(76,170,-60); break;
+    case "circulo": corpo.append(svgEl("ellipse",{cx:158,cy:204,rx:26,ry:8,class:"fig-cam"})); bola(178,186); seta(184,204,180); break;
+    case "vfrente": cam("M150 140 L124 206 L102 146"); cam("M102 146 L124 206 L150 140",{style:"opacity:0"}); bola(150,140); seta(104,150,-70); break;
+    case "vlado": cam("M138 146 L160 206 L184 146"); bola(138,146); seta(182,150,-110);
+      g.append(svgEl("text",{x:lado<0?62:122,y:226,class:"fig-txt"},"frente")); g.append(svgEl("text",{x:lado<0?26:172,y:226,class:"fig-txt"},"trás")); break;
+    case "inout": cam("M150 140 Q118 170 128 206 Q160 196 176 150"); bola(150,140); seta(176,152,-70);
+      pessoa.append(svgEl("path",{d:"M106 118 L84 160 L80 208",class:"fig-real"})); break;
+    case "combo": cam("M150 140 L124 206 L102 146"); cam("M150 140 L170 206 L190 146",{style:"opacity:.7"}); bola(150,140); break;
+    default: cam("M152 146 V204"); bola(152,172); seta(152,204,90);
+  }
+  g.append(corpo);
+  if (t === "inout") g.append(svgEl("text",{x:lado<0?150:30,y:226,class:"fig-txt f"},"finta de perna"));
+  if (t === "barreira") g.append(svgEl("text",{x:lado<0?140:20,y:226,class:"fig-txt"},"barreira imaginária"));
+  return g;
+}
+
+function cardsTutorial(t){
+  const cards = [];
+  if (t.tipo === "arremessos"){
+    const ps = t.posicoes || [];
+    const ordem = {}; ps.forEach((p,i)=>{ const k = chavePos(p.nome); if (k && !(k in ordem)) ordem[k] = i+1; });
+    cards.push({fig: quadra(Object.keys(ordem), ordem), titulo:"Como funciona", meta:[`${ps.length} posições`, `${totalTentativas(t)} arremessos`],
+      passos:["Siga a ordem dos números: primeiro as posições perto da cesta, depois as de longe.",
+        "No canto e no 45° você arremessa dos dois lados da quadra. Na linha, de frente pra cesta.",
+        "Conte quantos acertou em cada posição. No treino guiado é só dizer “fiz 3 de 10”."]});
+    ps.forEach((p,i)=>{
+      const k = chavePos(p.nome), n = +p.tentativas || 0, dois = k && QPOS[k].length === 2;
+      const rot = {}; if (k) rot[k] = dois ? [String(Math.ceil(n/2)), String(Math.floor(n/2))] : String(n);
+      cards.push({fig: quadra(k ? [k] : [], rot), titulo:p.nome, meta:[`${i+1} de ${ps.length}`, `${n} arremessos`],
+        passos:[dois ? `${Math.ceil(n/2)} arremessos de um lado e ${Math.floor(n/2)} do outro.` : `${n} arremessos de frente pra cesta.`,
+          "Pés apontados pra cesta, joelhos flexionados antes de subir.",
+          "Cotovelo alinhado com a cesta; termine com o pulso dobrado pra baixo."]});
+    });
+  } else {
+    (t.movimentos||[]).forEach((m,i)=>{
+      const {t:tp} = tipoDrible(m), seg = +(t.alvos||{})[m] || 0;
+      cards.push({fig: figuraDrible(m), titulo:m, meta:[`${i+1} de ${t.movimentos.length}`].concat(seg ? [fmtSeg(seg)] : []),
+        passos: COMO[tp] || COMO.joelho, dica:(t.dicas||{})[m] || ""});
+    });
+  }
+  return cards;
+}
+function abrirTutorial(t){
+  const cards = cardsTutorial(t);
+  if (!cards.length) return;
+  const g = abrirCamada(); g.replaceChildren(); g.classList.remove("prep");
+  const trilho = h("div",{class:"tut-cards",id:"tut-trilho"});
+  cards.forEach(c=>trilho.append(h("article",{class:"tut-card"},
+    h("div",{class:"tut-fig"},c.fig),
+    h("div",{class:"tut-meta"},c.meta.map(x=>h("span",{class:"pill"},x))),
+    h("h2",null,c.titulo),
+    h("ul",null,c.passos.map(x=>h("li",null,x))),
+    c.dica ? h("p",{class:"tut-dica"},"No vídeo: “"+c.dica+"”") : null)));
+  const cont = h("span",{class:"num"},`1 de ${cards.length}`);
+  const ir = d => { const w = trilho.clientWidth + 16; const i = Math.round(trilho.scrollLeft / w); trilho.scrollTo({left:(i+d)*w, behavior:"smooth"}); };
+  trilho.addEventListener("scroll", ()=>{ const i = Math.round(trilho.scrollLeft / (trilho.clientWidth + 16)); cont.textContent = `${Math.min(cards.length, i+1)} de ${cards.length}`; }, {passive:true});
+  const iniciar = t.tipo === "arremessos" ? ()=>abrirGuia50(t) : ()=>abrirGuiaTempo(t);
+  g.append(...[
+    h("div",{class:"g-top"},h("span",null,"Como fazer · "+t.nome),h("button",{class:"btn sm ghost",onclick:()=>{ fecharCamada(); render(); }},"Fechar")),
+    trilho,
+    h("div",{class:"tut-nav"},
+      h("button",{class:"btn",onclick:()=>ir(-1)},"Anterior"), cont, h("button",{class:"btn",onclick:()=>ir(1)},"Próximo")),
+    (t.tipo === "arremessos" ? (t.posicoes||[]).length : (t.movimentos||[]).length)
+      ? h("button",{class:"btn primary",style:"flex:none",onclick:iniciar},"▶ Começar treino guiado") : null].filter(Boolean));
 }
 
 /* ----- backup dos dados ----- */

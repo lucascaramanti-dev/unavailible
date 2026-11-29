@@ -1,5 +1,5 @@
 // Gerado por build.py. Guarda o app para funcionar sem internet na quadra.
-const CACHE = "quadra-ca1e9adb08";
+const CACHE = "quadra-e76ab78d51";
 const ARQS = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
