@@ -64,6 +64,7 @@ textarea{resize:vertical;min-height:60px}
 .pos-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .pos-name{font-weight:600}
 .pos-count{font-family:var(--display);font-weight:700;font-size:22px}
+.pos-count.ok{color:var(--good)}
 .dots{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .dot{width:27px;height:27px;border-radius:50%;border:2px solid var(--line);background:transparent;padding:0}
 .dot.on{background:var(--accent);border-color:var(--accent)}
@@ -155,6 +156,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7
 const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
 const fmtData = iso => { const [y,m,d] = String(iso).split("-"); return d && m ? `${d}/${m}${y !== String(new Date().getFullYear()) ? "/"+y.slice(2) : ""}` : iso; };
 const pct = (a,b) => b ? Math.round(a*100/b) : 0;
+const fmtSeg = s => { s = Math.round(+s||0); return s < 60 ? s+"s" : Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); };
 let toastT;
 function toast(msg){
   document.querySelectorAll(".toast").forEach(t=>t.remove());
@@ -217,6 +219,7 @@ const sessoesDe = tid => Object.entries(Store.sessoes).map(([id,x])=>Object.assi
 const totalTentativas = t => (t.posicoes||[]).reduce((n,p)=>n+(+p.tentativas||0),0);
 
 function go(tab){
+  if (tab !== "registrar") pararTimer();
   UI.tab = tab; UI.confirmDel = null;
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-current", b.dataset.tab===tab ? "true":"false"));
   render(); window.scrollTo(0,0);
@@ -251,6 +254,7 @@ function chipsTreinos(selId, onPick){
 
 /* ----- Registrar ----- */
 function resetReg(tid){
+  pararTimer();
   UI.regTreino = tid; UI.regValores = {}; UI.regNota = ""; UI.regExtra = ""; UI.editId = null; UI.regData = hoje();
 }
 function renderRegistrar(v){
@@ -266,7 +270,7 @@ function renderRegistrar(v){
   v.append(h("label",{class:"f"},"Data",
     h("input",{type:"date",id:"reg-data",value:UI.regData,onchange:e=>{UI.regData = e.target.value || hoje();}})));
 
-  if (t.tipo === "repeticoes") renderRegRep(v,t); else renderRegArr(v,t);
+  if (t.tipo === "repeticoes") renderRegRep(v,t); else if (t.tipo === "tempo") renderRegTempo(v,t); else renderRegArr(v,t);
 
   v.append(h("label",{class:"f"},"Observação (opcional)",
     h("textarea",{id:"reg-nota",rows:2,placeholder:"Ex.: cansado no fim, vento, bola nova…",oninput:e=>{UI.regNota=e.target.value;}},UI.regNota)));
@@ -337,11 +341,85 @@ function renderRegRep(v,t){
   v.append(lista);
 }
 
+/* cronômetro do treino por tempo */
+let tick = null, wake = null, audio = null;
+function beep(){
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(audio.destination);
+    o.start(); o.stop(audio.currentTime + 0.25);
+  } catch(e){}
+}
+function tempoAtual(){ const tm = UI.timer; return tm ? tm.base + (Date.now()-tm.inicio)/1000 : 0; }
+function pararTimer(){
+  const tm = UI.timer; if (!tm) return;
+  UI.regValores[tm.m] = Math.round(tempoAtual());
+  UI.timer = null; clearInterval(tick); tick = null;
+  try { wake && wake.release(); } catch(e){} wake = null;
+}
+function iniciarTimer(m, alvo){
+  pararTimer();
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume && audio.resume(); } catch(e){}
+  UI.timer = {m, alvo, inicio: Date.now(), base: +UI.regValores[m] || 0, avisou: (+UI.regValores[m]||0) >= alvo};
+  try { navigator.wakeLock && navigator.wakeLock.request("screen").then(w=>{ wake = w; }, ()=>{}); } catch(e){}
+  tick = setInterval(()=>{
+    const tm = UI.timer; if (!tm) return;
+    const sec = tempoAtual();
+    const el = document.getElementById("tm-live"); if (el) el.textContent = fmtSeg(Math.floor(sec));
+    if (tm.alvo && !tm.avisou && sec >= tm.alvo){ tm.avisou = true; beep(); if (el) el.classList.add("ok"); }
+  }, 250);
+}
+
+function renderRegTempo(v,t){
+  const movs = t.movimentos || [];
+  const alvos = t.alvos || {};
+  const extras = Object.keys(UI.regValores).filter(m=>!movs.includes(m));
+  const todos = movs.concat(extras);
+  const total = todos.reduce((n,m)=>n+(+UI.regValores[m]||0),0);
+  const meta = +t.meta || 0;
+  v.append(h("div",{class:"card"},
+    h("div",{class:"score"},
+      h("div",null,h("h3",null,"Tempo total"),h("div",{class:"big num"},fmtSeg(total))),
+      meta ? h("span",{class:"pill "+(total>=meta?"ok":"acc")}, total>=meta ? "Meta batida" : `Meta ${fmtSeg(meta)} · faltam ${fmtSeg(meta-total)}`) : null),
+    meta ? h("div",{class:"meter"},h("i",{style:`width:${Math.min(100,pct(total,meta))}%`})) : null));
+
+  const lista = h("div",{class:"card"});
+  todos.forEach((m,i)=>{
+    const val = +UI.regValores[m] || 0, alvo = +alvos[m] || 0;
+    const rodando = UI.timer && UI.timer.m === m;
+    const set = x => { if (rodando) pararTimer(); UI.regValores[m] = Math.max(0, Math.round(x)||0); render(); };
+    const feito = alvo && val >= alvo;
+    lista.append(h("div",{class:"pos"},
+      h("div",{class:"pos-head"},
+        h("span",{class:"pos-name",style:"min-width:0;overflow-wrap:anywhere"},(i+1)+". "+m),
+        h("span",{class:"pos-count num"+(feito?" ok":""),id:rodando?"tm-live":null}, fmtSeg(rodando ? Math.floor(tempoAtual()) : val),
+          alvo ? h("span",{class:"muted small"}," / "+fmtSeg(alvo)) : null)),
+      h("div",{class:"row",style:"justify-content:space-between"},
+        h("button",{class:"btn sm "+(rodando?"primary":""),style:"min-width:104px",onclick:()=>{ if (rodando) pararTimer(); else iniciarTimer(m, alvo); render(); }},
+          rodando ? "■ Parar" : (val ? "▶ Continuar" : "▶ Cronometrar")),
+        h("div",{class:"step"},
+          h("button",{"aria-label":`Menos 5 segundos em ${m}`,onclick:()=>set(val-5)},"−"),
+          h("input",{type:"number",inputmode:"numeric",min:"0",id:"seg-"+i,value:String(val),"aria-label":`Segundos de ${m}`,onchange:e=>set(+e.target.value)}),
+          h("button",{"aria-label":`Mais 5 segundos em ${m}`,onclick:()=>set(val+5)},"+")))));
+  });
+  const novo = h("input",{type:"text",id:"seg-novo",placeholder:"Outro exercício",value:UI.regExtra,oninput:e=>{UI.regExtra=e.target.value;}});
+  lista.append(h("div",{class:"mov"},novo,
+    h("button",{class:"btn sm",onclick:()=>{ const n = UI.regExtra.trim(); if(!n) return; if(!(n in UI.regValores)) UI.regValores[n]=0; UI.regExtra=""; render(); }},"Adicionar")));
+  v.append(lista);
+  v.append(h("p",{class:"muted small",style:"margin:-6px 2px 0"},"Use o cronômetro durante o exercício ou digite os segundos. O botão + / − soma ou tira 5 s. Quando chega no alvo, toca um bipe."));
+}
+
 async function salvarRegistro(t){
   const id = UI.editId || uid();
   const antigo = UI.editId ? Store.sessoes[UI.editId] : null;
   let doc;
-  if (t.tipo === "repeticoes"){
+  if (t.tipo === "tempo"){
+    pararTimer();
+    const itens = Object.entries(UI.regValores).map(([movimento,s])=>({movimento, segundos:Math.round(+s||0)})).filter(x=>x.segundos>0);
+    if (!itens.length){ toast("Anote o tempo de pelo menos um exercício."); return; }
+    doc = {treinoId:t.id, tipo:"tempo", data:UI.regData, itens, total:itens.reduce((n,x)=>n+x.segundos,0)};
+  } else if (t.tipo === "repeticoes"){
     const itens = Object.entries(UI.regValores).map(([movimento,reps])=>({movimento, reps:+reps||0})).filter(x=>x.reps>0);
     if (!itens.length){ toast("Anote as repetições de pelo menos um movimento."); return; }
     doc = {treinoId:t.id, tipo:"repeticoes", data:UI.regData, itens, total:itens.reduce((n,x)=>n+x.reps,0)};
@@ -354,7 +432,7 @@ async function salvarRegistro(t){
   doc.criadoEm = antigo && antigo.criadoEm || Date.now();
   try { await Store.put("sessoes", id, doc); } catch(e){ return; }
   prefs.ultimo = t.id; savePrefs();
-  const msg = t.tipo==="repeticoes" ? `${doc.total} repetições salvas` : `${doc.acertos}/${doc.tentativas} salvo`;
+  const msg = t.tipo==="tempo" ? `${fmtSeg(doc.total)} de treino salvos` : t.tipo==="repeticoes" ? `${doc.total} repetições salvas` : `${doc.acertos}/${doc.tentativas} salvo`;
   resetReg(t.id); UI.evoTreino = t.id; toast(msg); go("evolucao");
 }
 
@@ -366,7 +444,8 @@ function renderEvolucao(v){
   const t = Object.assign({id:UI.evoTreino}, Store.treinos[UI.evoTreino]);
   v.append(chipsTreinos(t.id, id=>{ UI.evoTreino = id; UI.confirmDel = null; render(); }));
   const ss = sessoesDe(t.id);
-  const arr = t.tipo !== "repeticoes";
+  const arr = t.tipo !== "repeticoes" && t.tipo !== "tempo", tempo = t.tipo === "tempo";
+  const fv = n => tempo ? fmtSeg(n) : String(n);
   if (!ss.length){
     v.append(h("div",{class:"card empty"},h("b",null,"Nenhum registro de "+t.nome+" ainda"),
       h("p",null,"Depois de treinar, marque o resultado e ele aparece aqui com o gráfico."),
@@ -378,30 +457,30 @@ function renderEvolucao(v){
   const ult = ss[ss.length-1], melhor = Math.max(...vals), media = vals.reduce((a,b)=>a+b,0)/vals.length;
   const meta = +t.meta || 0;
   const tot = arr ? Math.max(...ss.map(x=>x.tentativas||0), totalTentativas(t)) : 0;
-  const fmt = n => arr ? `${Math.round(n*10)/10}` : `${Math.round(n)}`;
+  const fmt = n => arr ? `${Math.round(n*10)/10}` : fv(Math.round(n));
   const metaBatidas = meta ? vals.filter(x=>x>=meta).length : 0;
 
   v.append(h("div",{class:"card stack"},
     h("div",{class:"row",style:"justify-content:space-between"},
-      h("h3",null, arr ? "Acertos por treino" : "Repetições por treino"),
-      meta ? h("span",{class:"pill"},`Meta ${meta}${arr&&tot?` (${pct(meta,tot)}%)`:""} · batida ${metaBatidas}×`) : null),
+      h("h3",null, arr ? "Acertos por treino" : tempo ? "Tempo por treino" : "Repetições por treino"),
+      meta ? h("span",{class:"pill"},`Meta ${fv(meta)}${arr&&tot?` (${pct(meta,tot)}%)`:""} · batida ${metaBatidas}×`) : null),
     h("div",{class:"stats"},
-      h("div",{class:"stat"},h("b",{class:"num"},val(ult),arr?h("small",{class:"muted",style:"font-size:16px"},"/"+(ult.tentativas||tot)):null),h("span",null,"Último · "+fmtData(ult.data))),
-      h("div",{class:"stat"},h("b",{class:"num"},melhor),h("span",null,"Melhor")),
+      h("div",{class:"stat"},h("b",{class:"num"},fv(val(ult)),arr?h("small",{class:"muted",style:"font-size:16px"},"/"+(ult.tentativas||tot)):null),h("span",null,"Último · "+fmtData(ult.data))),
+      h("div",{class:"stat"},h("b",{class:"num"},fv(melhor)),h("span",null,"Melhor")),
       h("div",{class:"stat"},h("b",{class:"num"},fmt(media)),h("span",null,"Média · "+ss.length+" treino"+(ss.length>1?"s":"")))),
-    grafico(ss.map(x=>({data:x.data, v:val(x)})), arr ? tot : 0, meta)));
+    grafico(ss.map(x=>({data:x.data, v:val(x)})), arr ? tot : 0, meta, tempo ? fmtSeg : null)));
 
   if (arr) v.append(tabelaPosicoes(t, ss));
-  else v.append(tabelaMovimentos(ss));
+  else v.append(tabelaMovimentos(ss, tempo));
 
   const hist = h("div",{class:"card"},h("h3",{style:"margin-bottom:6px"},"Histórico"));
   ss.slice().reverse().forEach(x=>{
     const det = arr ? (x.resultados||[]).map(r=>`${r.nome} ${r.acertos}/${r.tentativas}`).join(" · ")
-                    : (x.itens||[]).map(i=>`${i.movimento} ${i.reps}`).join(" · ");
+                    : (x.itens||[]).map(i=>`${i.movimento} ${tempo ? fmtSeg(i.segundos) : i.reps}`).join(" · ");
     const conf = UI.confirmDel === x.id;
     hist.append(h("div",{class:"hist"},
       h("div",{class:"l"},
-        h("div",null,h("b",{class:"num"},fmtData(x.data))," — ",h("b",{class:"num"}, arr ? `${x.acertos}/${x.tentativas} (${pct(x.acertos,x.tentativas)}%)` : `${x.total} reps`),
+        h("div",null,h("b",{class:"num"},fmtData(x.data))," — ",h("b",{class:"num"}, arr ? `${x.acertos}/${x.tentativas} (${pct(x.acertos,x.tentativas)}%)` : tempo ? fmtSeg(x.total) : `${x.total} reps`),
           meta && val(x)>=meta ? h("span",{class:"pill ok",style:"margin-left:6px"},"meta") : null),
         h("div",{class:"muted small"},det),
         x.nota ? h("div",{class:"small",style:"margin-top:2px"},"“"+x.nota+"”") : null),
@@ -416,15 +495,18 @@ function renderEvolucao(v){
 function editarSessao(x){
   UI.regTreino = x.treinoId; UI.editId = x.id; UI.regData = x.data; UI.regNota = x.nota || ""; UI.regExtra = "";
   UI.regValores = {};
-  if (x.tipo === "repeticoes") (x.itens||[]).forEach(i=>{ UI.regValores[i.movimento] = i.reps; });
+  if (x.tipo === "tempo") (x.itens||[]).forEach(i=>{ UI.regValores[i.movimento] = i.segundos; });
+  else if (x.tipo === "repeticoes") (x.itens||[]).forEach(i=>{ UI.regValores[i.movimento] = i.reps; });
   else (x.resultados||[]).forEach(r=>{ UI.regValores[r.posId] = r.acertos; });
   go("registrar");
 }
 
-function grafico(pts, maxFixo, meta){
-  const n = pts.length, W = Math.max(320, n*46+50), H = 190, L = 30, R = 12, T = 12, B = 28;
+function grafico(pts, maxFixo, meta, fmtV){
+  const fl = fmtV || (v=>v);
+  const n = pts.length, W = Math.max(320, n*46+50), H = 190, L = fmtV ? 40 : 30, R = 12, T = 12, B = 28;
   const maxV = Math.max(maxFixo || 0, meta || 0, ...pts.map(p=>p.v), 1);
-  const step = maxV <= 10 ? 2 : maxV <= 30 ? 5 : maxV <= 80 ? 10 : maxV <= 200 ? 25 : 50;
+  const passos = fmtV ? [5,10,15,30,60,120,300,600,1200,1800,3600] : [1,2,5,10,25,50,100,250,500,1000];
+  const step = passos.find(p => maxV/p <= 6) || passos[passos.length-1];
   const top = Math.ceil(maxV/step)*step;
   const y = v => T + (H-T-B) * (1 - v/top);
   const bw = Math.min(28, ((W-L-R)/n)*0.6);
@@ -432,18 +514,18 @@ function grafico(pts, maxFixo, meta){
   const g = s("svg",{width:W,height:H,viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":"Gráfico de resultados por data"});
   for (let v=0; v<=top; v+=step){
     g.append(s("line",{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:"var(--line)","stroke-width":1}));
-    g.append(s("text",{x:L-6,y:y(v)+4,"text-anchor":"end"},v));
+    g.append(s("text",{x:L-6,y:y(v)+4,"text-anchor":"end"},fl(v)));
   }
   pts.forEach((p,i)=>{
     const ok = meta && p.v >= meta, last = i===n-1;
     g.append(s("rect",{x:x(i)-bw/2,y:y(p.v),width:bw,height:Math.max(0,y(0)-y(p.v)),rx:4,
       fill: ok ? "var(--good)" : "var(--accent)", opacity: last ? 1 : 0.75}));
-    g.append(s("text",{x:x(i),y:y(p.v)-5,"text-anchor":"middle",style:"fill:var(--ink);font-weight:600"},p.v));
+    g.append(s("text",{x:x(i),y:y(p.v)-5,"text-anchor":"middle",style:"fill:var(--ink);font-weight:600"},fl(p.v)));
     g.append(s("text",{x:x(i),y:H-9,"text-anchor":"middle"},fmtData(p.data)));
   });
   if (meta){
     g.append(s("line",{x1:L,x2:W-R,y1:y(meta),y2:y(meta),stroke:"var(--ink)","stroke-width":1.5,"stroke-dasharray":"5 4"}));
-    g.append(s("text",{x:W-R,y:y(meta)-5,"text-anchor":"end",style:"fill:var(--ink);font-weight:600"},"meta "+meta));
+    g.append(s("text",{x:W-R,y:y(meta)-5,"text-anchor":"end",style:"fill:var(--ink);font-weight:600"},"meta "+fl(meta)));
   }
   const box = h("div",{class:"chart"},g);
   requestAnimationFrame(()=>{ box.scrollLeft = box.scrollWidth; });
@@ -478,26 +560,27 @@ function tabelaPosicoes(t, ss){
     ids.length>1 ? h("p",{class:"small muted",style:"margin:0"},"Ponto para treinar mais: ",h("b",{style:"color:var(--ink)"},agg[fraca].nome)," ("+pct(agg[fraca].ac,agg[fraca].tt)+"% no geral).") : null);
 }
 
-function tabelaMovimentos(ss){
+function tabelaMovimentos(ss, tempo){
+  const q = i => tempo ? (i.segundos||0) : (i.reps||0), fv = n => tempo ? fmtSeg(n) : n;
   const agg = {};
   ss.forEach(x=>(x.itens||[]).forEach(i=>{
     const a = agg[i.movimento] || (agg[i.movimento] = {total:0, vezes:0, melhor:0});
-    a.total += i.reps; a.vezes++; a.melhor = Math.max(a.melhor, i.reps);
+    a.total += q(i); a.vezes++; a.melhor = Math.max(a.melhor, q(i));
   }));
   const tb = h("tbody");
   Object.entries(agg).sort((a,b)=>b[1].total-a[1].total).forEach(([m,a])=>{
-    tb.append(h("tr",null,h("td",null,m),h("td",{class:"r num"},a.total),h("td",{class:"r num"},a.melhor),h("td",{class:"r num"},Math.round(a.total/a.vezes))));
+    tb.append(h("tr",null,h("td",null,m),h("td",{class:"r num"},fv(a.total)),h("td",{class:"r num"},fv(a.melhor)),h("td",{class:"r num"},fv(Math.round(a.total/a.vezes)))));
   });
-  return h("div",{class:"card stack"},h("h3",null,"Por movimento"),
+  return h("div",{class:"card stack"},h("h3",null,tempo ? "Por exercício" : "Por movimento"),
     h("div",{style:"overflow-x:auto"},h("table",{class:"t"},
-      h("thead",null,h("tr",null,h("th",null,"Movimento"),h("th",{class:"r"},"Total"),h("th",{class:"r"},"Melhor"),h("th",{class:"r"},"Média"))),tb)));
+      h("thead",null,h("tr",null,h("th",null,tempo ? "Exercício" : "Movimento"),h("th",{class:"r"},"Total"),h("th",{class:"r"},"Melhor"),h("th",{class:"r"},"Média"))),tb)));
 }
 
 /* ----- Treinos ----- */
 const MODELOS = {
   t50: () => ({nome:"Treino 50", tipo:"arremessos", meta:25, posicoes:[
     "Perto canto","Perto 45°","Perto linha","Longe canto","Longe 45°","Longe linha"].map(n=>({id:uid(), nome:n, tentativas:/linha/.test(n)?5:10})), movimentos:[]}),
-  bola: () => ({nome:"Controle de bola", tipo:"repeticoes", meta:100, posicoes:[], movimentos:["Drible dentro e fora","Crossover","Entre as pernas","Pelas costas"]}),
+  bola: () => ({nome:"Controle de bola", tipo:"tempo", meta:300, posicoes:[], movimentos:["Drible dentro e fora","Crossover","Entre as pernas","Pelas costas"], alvos:{"Drible dentro e fora":60,"Crossover":60,"Entre as pernas":60,"Pelas costas":60}}),
   vazio: () => ({nome:"", tipo:"arremessos", meta:0, posicoes:[{id:uid(), nome:"", tentativas:10}], movimentos:[""]})
 };
 function renderTreinos(v){
@@ -507,11 +590,11 @@ function renderTreinos(v){
     const lista = h("div",{class:"card"});
     ts.forEach(t=>{
       const n = sessoesDe(t.id).length;
-      const desc = t.tipo==="repeticoes" ? `Controle de bola · ${(t.movimentos||[]).length} movimentos` : `Arremessos · ${(t.posicoes||[]).length} posições · ${totalTentativas(t)} chutes`;
+      const desc = t.tipo==="tempo" ? `Por tempo · ${(t.movimentos||[]).length} exercícios` : t.tipo==="repeticoes" ? `Repetições · ${(t.movimentos||[]).length} movimentos` : `Arremessos · ${(t.posicoes||[]).length} posições · ${totalTentativas(t)} chutes`;
       lista.append(h("div",{class:"hist"},
         h("div",{class:"l"},h("div",null,h("b",null,t.nome)),
-          h("div",{class:"muted small"},desc+(t.meta?` · meta ${t.meta}`:"")+` · ${n} registro${n===1?"":"s"}`)),
-        h("button",{class:"btn ghost sm",onclick:()=>{ UI.form = JSON.parse(JSON.stringify(Object.assign({movimentos:[],posicoes:[]},t))); render(); }},"Editar")));
+          h("div",{class:"muted small"},desc+(t.meta?` · meta ${t.tipo==="tempo"?fmtSeg(t.meta):t.meta}`:"")+` · ${n} registro${n===1?"":"s"}`)),
+        h("button",{class:"btn ghost sm",onclick:()=>{ UI.form = JSON.parse(JSON.stringify(Object.assign({movimentos:[],posicoes:[],alvos:{}},t))); render(); }},"Editar")));
     });
     v.append(lista);
   } else {
@@ -523,20 +606,22 @@ function renderTreinos(v){
     !temT50 ? h("button",{class:"btn block",style:"text-align:left",onclick:()=>{ UI.form = MODELOS.t50(); render(); }},
       h("b",null,"Treino 50"),h("div",{class:"small muted",style:"font-weight:400"},"Perto e longe: 10 no canto, 10 no 45° e 5 na linha")) : null,
     !temBola ? h("button",{class:"btn block",style:"text-align:left",onclick:()=>{ UI.form = MODELOS.bola(); render(); }},
-      h("b",null,"Controle de bola"),h("div",{class:"small muted",style:"font-weight:400"},"Movimentos de drible com contagem de repetições")) : null,
+      h("b",null,"Controle de bola"),h("div",{class:"small muted",style:"font-weight:400"},"Exercícios de drible cronometrados em segundos")) : null,
     h("button",{class:"btn primary block",onclick:()=>{ UI.form = MODELOS.vazio(); render(); }},"Criar treino do zero")));
 }
 
 function renderForm(v){
   const f = UI.form;
-  const rep = f.tipo === "repeticoes";
+  const rep = f.tipo !== "arremessos", tempo = f.tipo === "tempo";
+  f.alvos = f.alvos || {};
   v.append(h("label",{class:"f"},"Nome do treino",h("input",{type:"text",id:"f-nome",value:f.nome,placeholder:"Ex.: Treino 50",oninput:e=>{f.nome=e.target.value;}})));
   v.append(h("div",{class:"f"},h("span",{class:"small muted",style:"font-weight:500"},"Tipo"),
-    h("div",{class:"seg"},
-      h("button",{"aria-pressed":String(!rep),onclick:()=>{f.tipo="arremessos"; if(!f.posicoes.length) f.posicoes=[{id:uid(),nome:"",tentativas:10}]; render();}},"Arremessos (acertos)"),
-      h("button",{"aria-pressed":String(rep),onclick:()=>{f.tipo="repeticoes"; if(!f.movimentos.length) f.movimentos=[""]; render();}},"Repetições"))));
+    h("div",{class:"seg",style:"grid-template-columns:1fr 1fr 1fr"},
+      h("button",{"aria-pressed":String(!rep),onclick:()=>{f.tipo="arremessos"; if(!f.posicoes.length) f.posicoes=[{id:uid(),nome:"",tentativas:10}]; render();}},"Acertos"),
+      h("button",{"aria-pressed":String(tempo),onclick:()=>{f.tipo="tempo"; if(!f.movimentos.length) f.movimentos=[""]; render();}},"Tempo"),
+      h("button",{"aria-pressed":String(rep&&!tempo),onclick:()=>{f.tipo="repeticoes"; if(!f.movimentos.length) f.movimentos=[""]; render();}},"Repetições"))));
   const tot = (f.posicoes||[]).reduce((n,p)=>n+(+p.tentativas||0),0);
-  v.append(h("label",{class:"f"}, rep ? "Meta de repetições por treino" : `Meta de acertos (de ${tot})`,
+  v.append(h("label",{class:"f"}, tempo ? "Meta de tempo total por treino (segundos)" : rep ? "Meta de repetições por treino" : `Meta de acertos (de ${tot})`,
     h("input",{type:"number",inputmode:"numeric",min:"0",id:"f-meta",value:String(f.meta||""),placeholder:"0 = sem meta",oninput:e=>{f.meta=Math.max(0,+e.target.value||0);}})));
 
   const box = h("div",{class:"card stack",style:"gap:8px"});
@@ -548,11 +633,15 @@ function renderForm(v){
       h("button",{class:"x","aria-label":"Remover posição",onclick:()=>{f.posicoes.splice(i,1); render();}},"×"))));
     box.append(h("button",{class:"btn sm ghost",onclick:()=>{f.posicoes.push({id:uid(),nome:"",tentativas:10}); render();}},"+ Posição"));
   } else {
-    box.append(h("h3",null,"Movimentos"));
-    f.movimentos.forEach((m,i)=>box.append(h("div",{class:"edit-row m"},
-      h("input",{type:"text",id:"f-mov-"+i,value:m,placeholder:"Ex.: Drible dentro e fora",oninput:e=>{f.movimentos[i]=e.target.value;}}),
+    if (tempo) box.append(h("div",{class:"edit-row"},h("h3",null,"Exercício"),h("h3",null,"Alvo (s)"),h("span")));
+    else box.append(h("h3",null,"Movimentos"));
+    f.movimentos.forEach((m,i)=>box.append(h("div",{class:"edit-row"+(tempo?"":" m")},
+      h("input",{type:"text",id:"f-mov-"+i,value:m,placeholder:"Ex.: Drible dentro e fora",oninput:e=>{
+        const a = f.alvos[f.movimentos[i]]; delete f.alvos[f.movimentos[i]]; f.movimentos[i]=e.target.value; if (a) f.alvos[e.target.value]=a; }}),
+      tempo ? h("input",{type:"number",inputmode:"numeric",min:"0",id:"f-alvo-"+i,value:String(f.alvos[m]||""),placeholder:"—",
+        onchange:e=>{ const s = Math.max(0,+e.target.value||0); if (s) f.alvos[f.movimentos[i]] = s; else delete f.alvos[f.movimentos[i]]; }}) : null,
       h("button",{class:"x","aria-label":"Remover movimento",onclick:()=>{f.movimentos.splice(i,1); render();}},"×"))));
-    box.append(h("button",{class:"btn sm ghost",onclick:()=>{f.movimentos.push(""); render();}},"+ Movimento"));
+    box.append(h("button",{class:"btn sm ghost",onclick:()=>{f.movimentos.push(""); render();}},tempo ? "+ Exercício" : "+ Movimento"));
   }
   v.append(box);
 
@@ -578,9 +667,10 @@ async function salvarTreino(){
   const nome = f.nome.trim();
   if (!nome){ toast("Dê um nome ao treino."); return; }
   const doc = {nome, tipo:f.tipo, meta:+f.meta||0, criadoEm: f.criadoEm || Date.now(), posicoes:[], movimentos:[]};
-  if (f.tipo === "repeticoes"){
+  if (f.tipo !== "arremessos"){
     doc.movimentos = f.movimentos.map(m=>m.trim()).filter(Boolean);
     if (!doc.movimentos.length){ toast("Adicione pelo menos um movimento."); return; }
+    if (f.tipo === "tempo"){ doc.alvos = {}; f.movimentos.forEach(m=>{ const k = m.trim(); if (k && +(f.alvos||{})[m]) doc.alvos[k] = +f.alvos[m]; }); }
   } else {
     doc.posicoes = f.posicoes.map(p=>({id:p.id||uid(), nome:p.nome.trim(), tentativas:+p.tentativas||10})).filter(p=>p.nome);
     if (!doc.posicoes.length){ toast("Adicione pelo menos uma posição."); return; }
