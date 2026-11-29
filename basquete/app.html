@@ -495,8 +495,8 @@ function tabelaMovimentos(ss){
 
 /* ----- Treinos ----- */
 const MODELOS = {
-  t50: () => ({nome:"Treino 50", tipo:"arremessos", meta:30, posicoes:[
-    "Perto canto","Perto 45°","Perto linha","Longe canto","Longe 45°","Longe linha"].map(n=>({id:uid(), nome:n, tentativas:10})), movimentos:[]}),
+  t50: () => ({nome:"Treino 50", tipo:"arremessos", meta:25, posicoes:[
+    "Perto canto","Perto 45°","Perto linha","Longe canto","Longe 45°","Longe linha"].map(n=>({id:uid(), nome:n, tentativas:/linha/.test(n)?5:10})), movimentos:[]}),
   bola: () => ({nome:"Controle de bola", tipo:"repeticoes", meta:100, posicoes:[], movimentos:["Drible dentro e fora","Crossover","Entre as pernas","Pelas costas"]}),
   vazio: () => ({nome:"", tipo:"arremessos", meta:0, posicoes:[{id:uid(), nome:"", tentativas:10}], movimentos:[""]})
 };
@@ -521,7 +521,7 @@ function renderTreinos(v){
   const temT50 = ts.some(t=>t.nome==="Treino 50"), temBola = ts.some(t=>t.nome==="Controle de bola");
   v.append(h("div",{class:"stack",style:"gap:8px"},
     !temT50 ? h("button",{class:"btn block",style:"text-align:left",onclick:()=>{ UI.form = MODELOS.t50(); render(); }},
-      h("b",null,"Treino 50"),h("div",{class:"small muted",style:"font-weight:400"},"Perto e longe: canto, 45° e linha, 10 arremessos cada")) : null,
+      h("b",null,"Treino 50"),h("div",{class:"small muted",style:"font-weight:400"},"Perto e longe: 10 no canto, 10 no 45° e 5 na linha")) : null,
     !temBola ? h("button",{class:"btn block",style:"text-align:left",onclick:()=>{ UI.form = MODELOS.bola(); render(); }},
       h("b",null,"Controle de bola"),h("div",{class:"small muted",style:"font-weight:400"},"Movimentos de drible com contagem de repetições")) : null,
     h("button",{class:"btn primary block",onclick:()=>{ UI.form = MODELOS.vazio(); render(); }},"Criar treino do zero")));
