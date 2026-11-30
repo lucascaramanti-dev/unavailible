@@ -158,6 +158,14 @@ table.t td.r,table.t th.r{text-align:right}
 .g-val{font-family:var(--display);font-weight:700;font-size:clamp(90px,30vw,280px);line-height:.85;text-align:center;font-variant-numeric:tabular-nums;margin:auto 0}
 .g-val small{font-size:.4em;color:var(--muted)}
 .g-prox{font-size:17px;color:var(--muted);text-align:center;margin:0}
+.g-nome-dr{font-size:clamp(44px,13.5vw,130px);text-align:center}
+.guia .g-tempo{font-size:clamp(110px,36vw,320px)}
+.g-midia{flex:none;display:flex;justify-content:center;background:transparent;border:0;padding:0}
+.g-midia video,.g-midia svg{max-height:30vh;width:auto;max-width:100%;border-radius:14px;display:block}
+.g-midia svg{background:var(--surface);padding:6px}
+.g-quadra{flex:1 1 auto;min-height:0;display:flex;justify-content:center;align-items:center}
+.g-quadra svg{width:100%;max-width:560px;max-height:42vh;height:auto}
+.g-obs{margin:0;font-size:clamp(17px,4.6vw,24px);line-height:1.3;text-align:center;font-weight:600}
 .g-ctrl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;flex:none}
 .g-ctrl .btn{padding:16px 6px;font-size:16px}
 .guia.prep .g-ctrl .btn{background:rgba(0,0,0,.14);color:inherit}
@@ -246,6 +254,12 @@ const Store = {
     if (!Object.keys(this.treinos).length && !prefs.semeado){
       ["t50","drible1","drible2","drible3"].forEach((k,i)=>{ const m = MODELOS[k](); m.criadoEm = Date.now()+i; this.treinos[k] = m; });
       prefs.semeado = true; savePrefs(); this.writeLocal();
+    }
+    const t5 = this.treinos.t50;      // Treino 50 antigo vira Treino 60
+    if (t5 && t5.nome === "Treino 50"){
+      t5.nome = "Treino 60"; t5.meta = 30;
+      (t5.posicoes||[]).forEach(p=>{ p.tentativas = /linha/i.test(p.nome) ? 6 : 12; });
+      this.writeLocal();
     }
     const d1 = this.treinos.drible1;   // atualiza o Drible 1 antigo para a versão nova
     if (d1 && (d1.movimentos||[]).includes("Explosão")){ const m = MODELOS.drible1(); m.criadoEm = d1.criadoEm; this.treinos.drible1 = m; this.writeLocal(); }
@@ -703,8 +717,8 @@ function modeloDrible(k){
   return {nome:d.nome, tipo:"tempo", meta:d.ex.reduce((a,x)=>a+x[1],0), posicoes:[], movimentos:d.ex.map(x=>x[0]), alvos, dicas, video:d.video};
 }
 const MODELOS = {
-  t50: () => ({nome:"Treino 50", tipo:"arremessos", meta:25, posicoes:[
-    "Perto canto","Perto 45°","Perto linha","Longe canto","Longe 45°","Longe linha"].map(n=>({id:uid(), nome:n, tentativas:/linha/.test(n)?5:10})), movimentos:[]}),
+  t50: () => ({nome:"Treino 60", tipo:"arremessos", meta:30, posicoes:[
+    "Perto canto","Perto 45°","Perto linha","Longe canto","Longe 45°","Longe linha"].map(n=>({id:uid(), nome:n, tentativas:/linha/.test(n)?6:12})), movimentos:[]}),
   bola: () => ({nome:"Controle de bola", tipo:"tempo", meta:300, posicoes:[], movimentos:["Drible dentro e fora","Crossover","Entre as pernas","Pelas costas"], alvos:{"Drible dentro e fora":60,"Crossover":60,"Entre as pernas":60,"Pelas costas":60}}),
   vazio: () => ({nome:"", tipo:"arremessos", meta:0, posicoes:[{id:uid(), nome:"", tentativas:10}], movimentos:[""]}),
   drible1: () => modeloDrible(0), drible2: () => modeloDrible(1), drible3: () => modeloDrible(2)
@@ -727,10 +741,10 @@ function renderTreinos(v){
     v.append(h("div",{class:"card empty"},h("b",null,"Comece pelo seu primeiro treino"),"Use um modelo abaixo e ajuste do seu jeito."));
   }
   v.append(h("h3",{style:"margin-top:6px"},"Novo treino"));
-  const temT50 = ts.some(t=>t.nome==="Treino 50"), temBola = ts.some(t=>t.nome==="Controle de bola");
+  const temT50 = ts.some(t=>/^Treino (50|60)$/.test(t.nome)), temBola = ts.some(t=>t.nome==="Controle de bola");
   v.append(h("div",{class:"stack",style:"gap:8px"},
     !temT50 ? h("button",{class:"btn block",style:"text-align:left",onclick:()=>{ UI.form = MODELOS.t50(); render(); }},
-      h("b",null,"Treino 50"),h("div",{class:"small muted",style:"font-weight:400"},"Perto e longe: 10 no canto, 10 no 45° e 5 na linha")) : null,
+      h("b",null,"Treino 50"),h("div",{class:"small muted",style:"font-weight:400"},"Perto e longe: 6 de cada lado no canto e no 45°, 6 na linha")) : null,
     DRIBLES.map((d,k)=> ts.some(t=>t.nome===d.nome) ? null : h("button",{class:"btn block",style:"text-align:left",onclick:()=>{ UI.form = modeloDrible(k); render(); }},
       h("b",null,d.nome+" · 5 min"),h("div",{class:"small muted",style:"font-weight:400"},d.desc))),
     !temBola ? h("button",{class:"btn block",style:"text-align:left",onclick:()=>{ UI.form = MODELOS.bola(); render(); }},
@@ -1028,17 +1042,17 @@ function montarGuiaTempo(){
   }
   const prep = GT.fase === "prep", e = prep ? GT.et[0] : GT.et[GT.i], prox = prep ? null : GT.et[GT.i+1];
   const rest = GT.pausado ? GT.resto : GT.fimEm - Date.now();
-  g.append(
+  g.append(...[
     h("div",{class:"g-top"},h("span",null,t.nome),h("span",{class:"num"}, prep ? "Começa já" : `${GT.i+1} de ${n}`)),
     h("div",{class:"g-prog"},h("i",{id:"g-bar"})),
-    h("h2",{class:"g-nome"}, prep ? "Prepare-se" : e.nome),
-    h("p",{class:"g-dica"}, prep ? `Primeiro: ${e.nome} · ${fmtSeg(e.seg)}` : e.dica),
+    h("h2",{class:"g-nome g-nome-dr"}, prep ? "Prepare-se" : e.nome),
+    prep ? h("p",{class:"g-prox"}, `Primeiro: ${e.nome}`) : null,
     h("div",{class:"g-tempo",id:"g-tempo","aria-live":"off"}, GT.pausado ? "II" : fmtRel(Math.max(0, Math.ceil(rest/1000)))),
-    h("p",{class:"g-prox"}, prep ? "" : prox ? `Depois: ${prox.nome} · ${fmtSeg(prox.seg)}` : "Último exercício"),
+    h("div",{class:"g-midia"}, figuraClipe(e.nome) || figuraDrible(e.nome)),
     h("div",{class:"g-ctrl"},
       h("button",{class:"btn",onclick:pausarTempo}, GT.pausado ? "Continuar" : "Pausar"),
       h("button",{class:"btn",onclick:pularTempo}, prep ? "Começar" : "Pular"),
-      h("button",{class:"btn",onclick:()=>concluirGuiaTempo(true)},"Encerrar")));
+      h("button",{class:"btn",onclick:()=>concluirGuiaTempo(true)},"Encerrar"))].filter(Boolean));
 }
 
 /* ----- Treino 50 guiado por voz ----- */
@@ -1049,7 +1063,7 @@ function abrirGuia50(t){
   Object.assign(G5, {t, ps, i:0, val:{}, ouvi:"", fase:"ex", salvo:false, erro:false});
   som(440, 0.01); telaAcesa(true);
   Ouvido.onTexto = ouvir50; Ouvido.onEstado = atualizarMic50; Ouvido.ativo = podeOuvir;
-  Voz.falar(`${t.nome}. Primeira posição: ${ps[0].nome}.` + (podeOuvir ? ` Quando terminar, diga quantos acertou. Por exemplo: fiz 3 de ${ps[0].tentativas}.` : ""),
+  Voz.falar(`${t.nome}. Primeira posição: ${ps[0].nome}. ${obsPos(ps[0])}` + (podeOuvir ? ` Quando terminar, diga quantos acertou. Por exemplo: fiz 4 de ${ps[0].tentativas}.` : ""),
     ()=>Ouvido.retomar());
   montarGuia50();
 }
@@ -1075,7 +1089,7 @@ function registrar50(n){
   Ouvido.pausar(); som(990, 0.2);
   if (G5.i >= G5.ps.length){ concluir50(false); return; }
   const prox = G5.ps[G5.i];
-  Voz.falar(`${n} de ${p.tentativas}. Agora: ${prox.nome}.`, ()=>Ouvido.retomar());
+  Voz.falar(`${n} de ${p.tentativas}. Agora: ${prox.nome}. ${obsPos(prox)}`, ()=>Ouvido.retomar());
   montarGuia50();
 }
 function voltar50(){
@@ -1123,14 +1137,15 @@ function montarGuia50(){
   const p = G5.ps[G5.i], n = G5.ps.length, prox = G5.ps[G5.i+1];
   const nums = h("div",{class:"g-nums",role:"group","aria-label":"Quantos acertou"});
   for (let k = 0; k <= +p.tentativas; k++) nums.append(h("button",{onclick:()=>registrar50(k)},k));
+  const kp = chavePos(p.nome);
   g.append(
     h("div",{class:"g-top"},h("span",null,`${t.nome} · ${G5.i+1} de ${n}`),
       podeOuvir ? h("span",{class:"g-mic",id:"g-mic"},h("i"),h("span",null,"…")) : null),
     h("div",{class:"g-prog"},h("i",{style:`width:${100*G5.i/n}%`})),
     h("h2",{class:"g-nome"},p.nome),
-    h("div",{class:"g-val num"},"?",h("small",null," / "+p.tentativas)),
-    h("p",{class:"g-ouvi",id:"g-ouvi"}, podeOuvir ? `Diga “fiz 3 de ${p.tentativas}”. Para corrigir a anterior, diga “voltar”.` : "Quantos você acertou? Toque no número."),
-    h("p",{class:"g-prox"}, prox ? `Depois: ${prox.nome}` : "Última posição"),
+    h("div",{class:"g-quadra"}, quadra(kp ? [kp] : [], rotulosPos(p))),
+    h("p",{class:"g-obs"}, obsPos(p) || `${p.tentativas} arremessos`),
+    h("p",{class:"g-ouvi",id:"g-ouvi"}, podeOuvir ? `Diga “fiz 4 de ${p.tentativas}”. Para corrigir a anterior, diga “voltar”.` : "Quantos você acertou? Toque no número."),
     nums,
     h("div",{class:"g-ctrl"},
       h("button",{class:"btn",onclick:voltar50,disabled:G5.i===0},"Voltar"),
@@ -1170,14 +1185,27 @@ function svgEl(tag, attrs, ...kids){ return s(tag, attrs, ...kids); }
 
 /* quadra vista de cima, cesta no alto. Posições perto/longe × canto/45°/linha */
 const QPOS = {
-  "perto-canto":[[92,38],[208,38]], "perto-45":[[108,82],[192,82]], "perto-linha":[[150,100]],
-  "longe-canto":[[44,38],[256,38]], "longe-45":[[72,118],[228,118]], "longe-linha":[[150,152]]
+  "perto-canto":[[92,38],[208,38]], "perto-45":[[110,122],[190,122]], "perto-linha":[[150,100]],
+  "longe-canto":[[44,38],[256,38]], "longe-45":[[72,118],[228,118]], "longe-linha":[[150,170]]
 };
 function chavePos(nome){
   const n = String(nome).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
   const d = /longe/.test(n) ? "longe" : /perto/.test(n) ? "perto" : null;
   const a = /canto/.test(n) ? "canto" : /45/.test(n) ? "45" : /(linha|centro|topo|frente|meio)/.test(n) ? "linha" : null;
   return d && a ? d+"-"+a : null;
+}
+function obsPos(p){
+  const k = chavePos(p.nome), n = +p.tentativas || 0;
+  if (!k) return "";
+  const [dist, ang] = k.split("-"), lados = ang !== "linha", porLado = lados ? Math.ceil(n/2) : n, metade = Math.ceil(porLado/2);
+  if (dist === "perto") return lados ? `Parado, ${porLado} de cada lado. Foco no molde e no movimento.` : `Parado, ${n} de frente pra cesta. Foco no molde e no movimento.`;
+  return lados ? `Autopasse e arremesso entrando com a bola. ${porLado} de cada lado: ${metade} por dentro e ${porLado-metade} por fora.`
+               : `Autopasse e arremesso entrando com a bola: ${metade} entrando pela esquerda e ${n-metade} pela direita.`;
+}
+function rotulosPos(p){
+  const k = chavePos(p.nome), n = +p.tentativas || 0, r = {};
+  if (k) r[k] = QPOS[k].length === 2 ? [String(Math.ceil(n/2)), String(Math.floor(n/2))] : String(n);
+  return r;
 }
 function quadra(ativos, rotulos){
   const g = svgEl("svg",{viewBox:"0 0 300 190",role:"img","aria-label":"Quadra com as posições de arremesso"});
@@ -1297,15 +1325,18 @@ function cardsTutorial(t){
     const ordem = {}; ps.forEach((p,i)=>{ const k = chavePos(p.nome); if (k && !(k in ordem)) ordem[k] = i+1; });
     cards.push({fig: quadra(Object.keys(ordem), ordem), titulo:"Como funciona", meta:[`${ps.length} posições`, `${totalTentativas(t)} arremessos`],
       passos:["Siga a ordem dos números: primeiro as posições perto da cesta, depois as de longe.",
-        "No canto e no 45° você arremessa dos dois lados da quadra. Na linha, de frente pra cesta.",
-        "Conte quantos acertou em cada posição. No treino guiado é só dizer “fiz 3 de 10”."]});
+        "Perto: arremesso parado, foco no molde e no movimento.",
+        "Longe: autopasse e arremesso entrando com a bola, por dentro e por fora.",
+        "Conte quantos acertou em cada posição. No treino guiado é só dizer “fiz 4 de 12”."]});
     ps.forEach((p,i)=>{
-      const k = chavePos(p.nome), n = +p.tentativas || 0, dois = k && QPOS[k].length === 2;
-      const rot = {}; if (k) rot[k] = dois ? [String(Math.ceil(n/2)), String(Math.floor(n/2))] : String(n);
-      cards.push({fig: quadra(k ? [k] : [], rot), titulo:p.nome, meta:[`${i+1} de ${ps.length}`, `${n} arremessos`],
-        passos:[dois ? `${Math.ceil(n/2)} arremessos de um lado e ${Math.floor(n/2)} do outro.` : `${n} arremessos de frente pra cesta.`,
-          "Pés apontados pra cesta, joelhos flexionados antes de subir.",
-          "Cotovelo alinhado com a cesta; termine com o pulso dobrado pra baixo."]});
+      const k = chavePos(p.nome), n = +p.tentativas || 0, longe = k && k.startsWith("longe");
+      cards.push({fig: quadra(k ? [k] : [], rotulosPos(p)), titulo:p.nome, meta:[`${i+1} de ${ps.length}`, `${n} arremessos`],
+        passos:[obsPos(p) || `${n} arremessos.`].concat(longe
+          ? ["Autopasse: jogue a bola pra frente com efeito, pegue no quique e já entre arremessando.",
+             "Por dentro: entre em direção ao meio da quadra. Por fora: entre em direção à lateral.",
+             "Chegue equilibrado: pés apontados pra cesta antes de subir."]
+          : ["Pés apontados pra cesta, joelhos flexionados antes de subir.",
+             "Cotovelo alinhado com a cesta; termine com o pulso dobrado pra baixo."])});
     });
   } else {
     (t.movimentos||[]).forEach((m,i)=>{
