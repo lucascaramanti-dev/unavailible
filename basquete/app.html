@@ -169,6 +169,16 @@ table.t td.r,table.t th.r{text-align:right}
 .g-ctrl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;flex:none}
 .g-ctrl .btn{padding:16px 6px;font-size:16px}
 .guia.prep .g-ctrl .btn{background:rgba(0,0,0,.14);color:inherit}
+.g-slide{display:flex;flex-direction:column;gap:6px;flex:none}
+.g-slide-val{font-family:var(--display);font-weight:700;font-size:64px;line-height:.9;text-align:center}
+.g-slide-val small{font-size:28px;color:var(--muted)}
+.g-slide-lim{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-weight:600;padding:0 6px}
+.g-slide .btn{font-size:18px;padding:15px}
+.g-range{-webkit-appearance:none;appearance:none;width:100%;height:48px;background:transparent;margin:0;touch-action:pan-y}
+.g-range::-webkit-slider-runnable-track{height:16px;border-radius:99px;background:linear-gradient(90deg,var(--accent) var(--p,50%),var(--sunken) var(--p,50%))}
+.g-range::-moz-range-track{height:16px;border-radius:99px;background:linear-gradient(90deg,var(--accent) var(--p,50%),var(--sunken) var(--p,50%))}
+.g-range::-webkit-slider-thumb{-webkit-appearance:none;width:44px;height:44px;margin-top:-14px;border-radius:50%;background:var(--surface);border:5px solid var(--accent);box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.g-range::-moz-range-thumb{width:34px;height:34px;border-radius:50%;background:var(--surface);border:5px solid var(--accent)}
 .g-nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:8px;flex:none}
 .g-nums button{height:54px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-family:var(--display);font-size:26px;font-weight:700;color:var(--ink)}
 .g-mic{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;padding:5px 11px;border-radius:99px;background:var(--sunken);color:var(--ink)}
@@ -904,7 +914,9 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let emQuadro = true; try { emQuadro = window.top !== window.self; } catch(e){ emQuadro = true; }
 const podeOuvir = !!SR && !emQuadro;
 const URL_APP = "https://lucascaramanti-dev.github.io/unavailible/basquete/";
+const ehIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const Ouvido = {
+  onParcial: null,
   rec: null, ativo: false, ligado: false, bloqueado: false, onTexto: null, onEstado: null,
   ligar(){ this.ativo = true; this._start(); },
   desligar(){ this.ativo = false; this._stop(); },
@@ -914,17 +926,17 @@ const Ouvido = {
     if (!podeOuvir || this.bloqueado || this.ligado || Voz.falando) return;
     try {
       const r = new SR();
-      r.lang = "pt-BR"; r.continuous = true; r.interimResults = false; r.maxAlternatives = 3;
+      r.lang = "pt-BR"; r.continuous = !ehIOS; r.interimResults = true; r.maxAlternatives = 5;
       r.onresult = e => {
         for (let i = e.resultIndex; i < e.results.length; i++){
-          if (!e.results[i].isFinal) continue;
+          if (!e.results[i].isFinal){ if (this.onParcial) this.onParcial(e.results[i][0].transcript); continue; }
           const alts = []; for (let j = 0; j < e.results[i].length; j++) alts.push(e.results[i][j].transcript);
           if (this.onTexto) this.onTexto(alts);
         }
       };
       r.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed"){ this.bloqueado = true; this.ativo = false; } this._estado(); };
       r.onend = () => { this.ligado = false; this.rec = null; this._estado();
-        if (this.ativo && !this.bloqueado && !Voz.falando) setTimeout(()=>this._start(), 250); };
+        if (this.ativo && !this.bloqueado && !Voz.falando) setTimeout(()=>this._start(), 120); };
       r.start(); this.rec = r; this.ligado = true; this._estado();
     } catch(e){ this.ligado = false; this._estado(); }
   },
@@ -935,19 +947,28 @@ const Ouvido = {
 /* entende frases como "fiz 3 de 10", "acertei cinco", "3/10", "nenhum", "voltar" */
 const NUMS = {zero:0,nenhum:0,nenhuma:0,um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,
   onze:11,doze:12,treze:13,quatorze:14,catorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20};
+/* palavras que o reconhecimento de voz costuma ouvir no lugar dos números */
+const APELIDOS = {treis:"tres",trez:"tres",tre:"tres",tress:"tres",doce:"doze",dose:"doze",once:"onze",onse:"onze",deis:"dez",dês:"dez",
+  quarto:"quatro",qautro:"quatro",meia:"seis",seiz:"seis",sinco:"cinco",oyto:"oito",noves:"nove",setti:"sete",sette:"sete",zéro:"zero",
+  hum:"um",duaz:"duas"};
 function interpretar(txt, max){
   let s = String(txt).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
   s = s.replace(/(\d+)\s*\/\s*(\d+)/g, "$1 de $2").replace(/[^a-z0-9 ]/g, " ");
   if (/\b(voltar|volta|desfazer|corrigir)\b/.test(s)) return {cmd:"voltar"};
   if (/\b(repetir|repete)\b/.test(s)) return {cmd:"repetir"};
-  const tk = s.split(/\s+/).filter(Boolean).map(w => /^\d+$/.test(w) ? +w : (w in NUMS ? NUMS[w] : w));
+  const tk = s.split(/\s+/).filter(Boolean).map(w => APELIDOS[w] || w)
+    .map(w => /^\d+$/.test(w) ? +w : (w in NUMS ? NUMS[w] : w));
+  const nums = tk.filter(x => typeof x === "number");
   let n = null;
   for (let i = 0; i + 2 < tk.length; i++)
-    if (typeof tk[i] === "number" && /^(de|em|do|dos)$/.test(tk[i+1]) && typeof tk[i+2] === "number") n = tk[i];
+    if (typeof tk[i] === "number" && /^(de|em|do|dos|da|di|d|the|des)$/.test(tk[i+1]) && typeof tk[i+2] === "number") n = tk[i];
+  if (n === null) for (let i = 0; i + 1 < tk.length; i++)
+    if (typeof tk[i] === "number" && tk[i+1] === max && tk.length <= 4) n = tk[i];     // "4 12"
   if (n === null) for (let i = 0; i + 1 < tk.length; i++)
     if (/^(fiz|acertei|acerto|foram|marquei)$/.test(tk[i]) && typeof tk[i+1] === "number") n = tk[i+1];
   if (n === null && /\b(errei todos|errei tudo|nao acertei nenhum|zerei)\b/.test(s)) n = 0;
   if (n === null && /\b(acertei todos|acertei tudo)\b/.test(s)) n = max;
+  if (n === null && nums.length === 1 && tk.length <= 3) n = nums[0];                  // "quatro", "foram 4"
   if (n === null || n > max) return null;
   return {n};
 }
@@ -1062,7 +1083,8 @@ function abrirGuia50(t){
   if (!ps.length) return;
   Object.assign(G5, {t, ps, i:0, val:{}, ouvi:"", fase:"ex", salvo:false, erro:false});
   som(440, 0.01); telaAcesa(true);
-  Ouvido.onTexto = ouvir50; Ouvido.onEstado = atualizarMic50; Ouvido.ativo = podeOuvir;
+  Ouvido.onTexto = ouvir50; Ouvido.onEstado = atualizarMic50;
+  Ouvido.onParcial = txt => { const el = document.getElementById("g-ouvi"); if (el && txt) el.textContent = `Ouvindo: “${txt}”…`; }; Ouvido.ativo = podeOuvir;
   Voz.falar(`${t.nome}. Primeira posição: ${ps[0].nome}. ${obsPos(ps[0])}` + (podeOuvir ? ` Quando terminar, diga quantos acertou. Por exemplo: fiz 4 de ${ps[0].tentativas}.` : ""),
     ()=>Ouvido.retomar());
   montarGuia50();
@@ -1135,8 +1157,17 @@ function montarGuia50(){
     return;
   }
   const p = G5.ps[G5.i], n = G5.ps.length, prox = G5.ps[G5.i+1];
-  const nums = h("div",{class:"g-nums",role:"group","aria-label":"Quantos acertou"});
-  for (let k = 0; k <= +p.tentativas; k++) nums.append(h("button",{onclick:()=>registrar50(k)},k));
+  const max = +p.tentativas, ini = Math.round(max/2);
+  const sv = h("span",{id:"g-sv"}, String(ini));
+  const pinta = el => el.style.setProperty("--p", (100*(+el.value)/max)+"%");
+  const rng = h("input",{type:"range",id:"g-range",class:"g-range",min:"0",max:String(max),step:"1",value:String(ini),
+    "aria-label":"Quantos acertou",oninput:e=>{ sv.textContent = e.target.value; pinta(e.target); }});
+  pinta(rng);
+  const nums = h("div",{class:"g-slide"},
+    h("div",{class:"g-slide-val num"}, sv, h("small",null," / "+max)),
+    rng,
+    h("div",{class:"g-slide-lim num"},h("span",null,"0"),h("span",null,String(max))),
+    h("button",{class:"btn primary",id:"g-ok",onclick:()=>registrar50(+rng.value)},"Confirmar"));
   const kp = chavePos(p.nome);
   g.append(
     h("div",{class:"g-top"},h("span",null,`${t.nome} · ${G5.i+1} de ${n}`),
@@ -1145,7 +1176,7 @@ function montarGuia50(){
     h("h2",{class:"g-nome"},p.nome),
     h("div",{class:"g-quadra"}, quadra(kp ? [kp] : [], rotulosPos(p))),
     h("p",{class:"g-obs"}, obsPos(p) || `${p.tentativas} arremessos`),
-    h("p",{class:"g-ouvi",id:"g-ouvi"}, podeOuvir ? `Diga “fiz 4 de ${p.tentativas}”. Para corrigir a anterior, diga “voltar”.` : "Quantos você acertou? Toque no número."),
+    h("p",{class:"g-ouvi",id:"g-ouvi"}, podeOuvir ? `Diga só o número (“quatro”) ou “fiz 4 de ${p.tentativas}”. Para corrigir, diga “voltar”.` : "Quantos você acertou? Arraste e confirme."),
     nums,
     h("div",{class:"g-ctrl"},
       h("button",{class:"btn",onclick:voltar50,disabled:G5.i===0},"Voltar"),
